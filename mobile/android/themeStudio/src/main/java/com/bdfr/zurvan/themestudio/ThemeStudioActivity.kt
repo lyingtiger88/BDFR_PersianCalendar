@@ -282,7 +282,7 @@ private fun HueWheel(color: Color, onChange: (Color) -> Unit) {
             val r = (minOf(size.width, size.height) / 2f - 8).coerceAtLeast(1f)
             hue = ((Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat() + 360) % 360)
             saturation = (hypot(dx, dy) / r).coerceIn(0f, 1f)
-            onChange(hsvColor(hue, saturation, color.value))
+            onChange(hsvColor(hue, saturation, colorValue(color)))
         }
     }.pointerInput(Unit) {
         detectDragGestures { change, _ ->
@@ -430,4 +430,9 @@ private fun hsvColor(h: Float, s: Float, v: Float) = Color(android.graphics.Colo
 private fun harmony(color: Color): List<Color> {
     val hsv = FloatArray(3); android.graphics.Color.colorToHSV(color.toArgbInt(), hsv)
     return listOf(-30f, 0f, 30f, 120f, 180f, 240f).map { hsvColor((hsv[0] + it + 360) % 360, hsv[1], hsv[2]) }
+}
+private fun colorValue(color: Color): Float {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgbInt(), hsv)
+    return hsv[2]
 }
