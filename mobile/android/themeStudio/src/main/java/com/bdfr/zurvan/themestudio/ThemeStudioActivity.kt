@@ -347,7 +347,7 @@ private fun loadAsset(context: Context, uri: Uri): Asset {
     return Asset(uri.lastPathSegment?.substringAfterLast('/')?.takeLast(80) ?: "wallpaper.jpg", bytes, bitmap)
 }
 private fun readTheme(context: Context, uri: Uri): Imported {
-    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("فایل قابل خواندن نیست.")
+    val bytes = context.contentResolver.openInputStream(uri)?.use { readBounded(it, 16 * 1024 * 1024) } ?: error("فایل قابل خواندن نیست.")
     require(bytes.size <= 16 * 1024 * 1024) { "بسته بیش از حد بزرگ است." }
     val entries = linkedMapOf<String, ByteArray>()
     val zipped = bytes.size > 3 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()
@@ -358,7 +358,7 @@ private fun readTheme(context: Context, uri: Uri): Imported {
             while (true) {
                 val entry = zip.nextEntry ?: break
                 require(++count <= 101 && !entry.isDirectory && !entry.name.startsWith("/") && !entry.name.contains("\\") && entry.name.split('/').none { it == ".." }) { "ساختار ZIP نامعتبر است." }
-                val data = zip.readBytes(); require(data.size <= 12_000_000 || entry.name == "theme.json") { "فایل داخل ZIP بیش از حد بزرگ است." }
+                val data = readBounded(zip, if (entry.name == "theme.json") 128_000 else 12_000_000)
                 if (entry.name == "theme.json" || entry.name.matches(Regex("(wallpapers/background-\\d{3}|wallpaper)\\.(jpg|jpeg|png|webp)", RegexOption.IGNORE_CASE))) entries[entry.name] = data
                 zip.closeEntry()
             }
@@ -435,4 +435,18 @@ private fun colorValue(color: Color): Float {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(color.toArgbInt(), hsv)
     return hsv[2]
+}
+
+private fun readBounded(input: java.io.InputStream, limit: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    var total = 0
+    while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        total += count
+        require(total <= limit) { "حجم فایل از حد مجاز بیشتر است." }
+        out.write(buffer, 0, count)
+    }
+    return out.toByteArray()
 }
