@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "ZurvanAndroid"
-include(":app")
+include(":app", ":themeStudio")
