@@ -291,7 +291,7 @@ private fun HueWheel(color: Color, onChange: (Color) -> Unit) {
             val r = (minOf(size.width, size.height) / 2f - 8).coerceAtLeast(1f)
             hue = ((Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat() + 360) % 360)
             saturation = (hypot(dx, dy) / r).coerceIn(0f, 1f)
-            onChange(hsvColor(hue, saturation, color.value))
+            onChange(hsvColor(hue, saturation, colorValue(color)))
         }
     }) {
         val r = minOf(size.width, size.height) / 2f - 8
