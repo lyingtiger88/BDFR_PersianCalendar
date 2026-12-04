@@ -486,11 +486,82 @@ public sealed partial class MainWindow
                                 Foreground = ThemeService.Brush("#FF343A49")
                             }
                         });
-                    box.Children.Add(new TextBlock {
+                    // Inline Trello-style card controls: completion circle + edit.
+                    // Both operate on the existing card and persist with the normal Kanban store.
+                    var titleRow = new Grid { ColumnSpacing = 5 };
+                    titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    titleRow.ColumnDefinitions.Add(new ColumnDefinition {
+                        Width = new GridLength(1, GridUnitType.Star) });
+                    titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    var complete = new CheckBox
+                    {
+                        IsChecked = card.CompletedAt.HasValue,
+                        Content = "",
+                        MinWidth = 34, MinHeight = 34,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    };
+                    complete.Checked += (_, _) =>
+                    {
+                        if (card.CompletedAt.HasValue) return;
+                        var previous = card.CompletedAt;
+                        card.CompletedAt = DateTime.UtcNow;
+                        if (!SaveDesktopKanban())
+                        {
+                            card.CompletedAt = previous;
+                            Refresh();
+                            return;
+                        }
+                        card.Activity.Add(new DesktopKanbanActivity
+                        {
+                            At = DateTime.UtcNow, Action = "completed",
+                            Detail = "وظیفه تکمیل شد"
+                        });
+                        SaveDesktopKanban();
+                        Refresh();
+                    };
+                    complete.Unchecked += (_, _) =>
+                    {
+                        if (!card.CompletedAt.HasValue) return;
+                        var previous = card.CompletedAt;
+                        card.CompletedAt = null;
+                        if (!SaveDesktopKanban())
+                        {
+                            card.CompletedAt = previous;
+                            Refresh();
+                            return;
+                        }
+                        card.Activity.Add(new DesktopKanbanActivity
+                        {
+                            At = DateTime.UtcNow, Action = "reopened",
+                            Detail = "وظیفه به حالت انجام‌نشده برگشت"
+                        });
+                        SaveDesktopKanban();
+                        Refresh();
+                    };
+                    Grid.SetColumn(complete, 0);
+                    titleRow.Children.Add(complete);
+                    var cardTitle = new TextBlock
+                    {
                         Text = card.Title, FontSize = 15,
                         FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                        TextWrapping = TextWrapping.Wrap
-                    });
+                        TextWrapping = TextWrapping.Wrap,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Opacity = card.CompletedAt.HasValue ? 0.65 : 1
+                    };
+                    Grid.SetColumn(cardTitle, 1);
+                    titleRow.Children.Add(cardTitle);
+                    var editCard = MakeButton("✎");
+                    editCard.MinWidth = 34;
+                    editCard.MinHeight = 34;
+                    editCard.Click += async (_, _) =>
+                    {
+                        await EditDesktopKanbanCardAsync(data, card, lanes);
+                        Refresh();
+                    };
+                    ToolTipService.SetToolTip(editCard, "ویرایش کارت");
+                    Grid.SetColumn(editCard, 2);
+                    titleRow.Children.Add(editCard);
+                    box.Children.Add(titleRow);
                     if (!string.IsNullOrWhiteSpace(card.Description))
                         box.Children.Add(new TextBlock {
                             Text = card.Description, FontSize = 12, Opacity = .75,
@@ -530,9 +601,7 @@ public sealed partial class MainWindow
                     if (card.Attachments.Count > 0)
                         metadata.Children.Add(new TextBlock { Text = $"📎 {card.Attachments.Count}", FontSize = 12 });
                     box.Children.Add(metadata);
-                    var edit = MakeButton("بازکردن کارت");
-                    edit.Click += async (_, _) => { await EditDesktopKanbanCardAsync(data, card, lanes); Refresh(); };
-                    box.Children.Add(edit);
+
                     var draggable = new Border
                     {
                         Background = card.CardColor.Length == 9 &&
