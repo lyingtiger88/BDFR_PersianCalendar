@@ -23,6 +23,40 @@ public sealed partial class MainWindow
     private TextBlock? _zurvanClockModeLabel;
     private readonly List<TextBlock> _zurvanClockNumerals = new();
 
+    private Ellipse? _zurvanClockHub;
+    private static readonly (string Id, string Name, string File, string Ink)[] AnalogFrames =
+    {
+        ("ancient", "زروان باستان", "zurvan-clock-face.svg", "#FF30251B"),
+        ("turquoise", "فیروزه پارسی", "persian-turquoise.png", "#FF075259"),
+        ("simin", "سیمین", "simin.png", "#FF424A52"),
+        ("sepehr", "سپهر", "sepehr.png", "#FFE8C472"),
+        ("amber", "کهربا", "amber.png", "#FF523019")
+    };
+
+    private static ImageSource ClockFrameSource(string id)
+    {
+        var frame = AnalogFrames.FirstOrDefault(x => x.Id == id);
+        if (frame.File is null) frame = AnalogFrames[0];
+        var uri = new Uri("ms-appx:///picture/clock/" + frame.File);
+        if (frame.File.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+            return new BitmapImage(uri) { DecodePixelWidth = 640 };
+        return new SvgImageSource { UriSource = uri };
+    }
+
+    private void ApplyAnalogClockFrame()
+    {
+        var frame = AnalogFrames.FirstOrDefault(x => x.Id == _settings.CalendarAnalogClockFrame);
+        if (frame.File is null) frame = AnalogFrames[0];
+        if (_zurvanClockArtwork is not null)
+            _zurvanClockArtwork.Source = ClockFrameSource(frame.Id);
+        var ink = ThemeService.Brush(frame.Ink);
+        if (_zurvanHourHand is not null) _zurvanHourHand.Stroke = ink;
+        if (_zurvanMinuteHand is not null) _zurvanMinuteHand.Stroke = ink;
+        if (_zurvanClockHub is not null) _zurvanClockHub.Fill = ink;
+        AddClockNumerals();
+        UpdateZurvanClock();
+    }
+
     private FrameworkElement BuildZurvanClockPanel()
     {
         const double size = 320;
@@ -37,7 +71,7 @@ public sealed partial class MainWindow
         var faceArtwork = new Image
         {
             Width = size, Height = size, Stretch = Stretch.Uniform,
-            Source = new SvgImageSource { UriSource = new Uri("ms-appx:///picture/clock/zurvan-clock-face.svg") },
+            Source = ClockFrameSource(_settings.CalendarAnalogClockFrame),
             FlowDirection = FlowDirection.LeftToRight
         };
         _zurvanClockArtwork = faceArtwork;
@@ -54,6 +88,7 @@ public sealed partial class MainWindow
         _zurvanClockFace.Children.Add(_zurvanMinuteHand);
         _zurvanClockFace.Children.Add(_zurvanSecondHand);
         var hub = new Ellipse { Width = 14, Height = 14, Fill = ThemeService.Brush(_theme.PrimaryText) };
+        _zurvanClockHub = hub;
         Canvas.SetLeft(hub, center - 7);
         Canvas.SetTop(hub, center - 7);
         _zurvanClockFace.Children.Add(hub);
@@ -96,6 +131,7 @@ public sealed partial class MainWindow
         faceHost.Children.Add(_zurvanDigitalThemeCard);
         _zurvanClockFace.Visibility = _settings.CalendarClockMode == "digital" ? Visibility.Collapsed : Visibility.Visible;
         faceArtwork.Visibility = _settings.CalendarClockMode == "digital" ? Visibility.Collapsed : Visibility.Visible;
+        ApplyAnalogClockFrame();
         ApplyDigitalClockTheme();
 
         UpdateZurvanClock();
@@ -151,6 +187,8 @@ public sealed partial class MainWindow
         if (_zurvanClockFace is null) return;
         foreach (var item in _zurvanClockNumerals) _zurvanClockFace.Children.Remove(item);
         _zurvanClockNumerals.Clear();
+        // PNG artwork contains its own markings; avoid superimposing another numeral set.
+        if (_settings.CalendarAnalogClockFrame != "ancient" && AnalogFrames.Any(x => x.Id == _settings.CalendarAnalogClockFrame)) return;
         var values = _settings.CalendarClockNumeralStyle switch
         {
             "roman" => new[] { "XII", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI" },
@@ -164,7 +202,7 @@ public sealed partial class MainWindow
             {
                 Text = values[i], FontSize = _settings.CalendarClockNumeralStyle == "roman" ? 17 : 21,
                 Width = 38, Height = 28, TextAlignment = TextAlignment.Center,
-                Foreground = ThemeService.Brush(_theme.PrimaryText),
+                Foreground = ThemeService.Brush(AnalogFrames[0].Ink),
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 FlowDirection = FlowDirection.LeftToRight
             };
