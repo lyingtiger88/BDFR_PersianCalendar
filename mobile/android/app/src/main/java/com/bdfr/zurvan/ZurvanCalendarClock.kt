@@ -1,6 +1,9 @@
 package com.bdfr.zurvan
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -95,12 +98,14 @@ internal fun ZurvanClockAppearanceSettings() {
                 }
             }
         }
+        if (current.frame == ZurvanAnalogFrame.ANCIENT) {
         Text("سبک شمارگان")
         ZurvanNumeralStyle.entries.forEach { style ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(selected = style == current.numeral, onClick = { save(current.copy(numeral = style)) })
                 Text(style.title)
             }
+        }
         }
     }
 }
@@ -120,80 +125,57 @@ fun ZurvanCalendarClock(modifier: Modifier = Modifier) {
 
 @Composable
 private fun AnalogClockFace(frame: ZurvanAnalogFrame, numeralStyle: ZurvanNumeralStyle, now: LocalTime, modifier: Modifier) {
-    val themeForeground = MaterialTheme.colorScheme.onSurface
-    val themeAccent = MaterialTheme.colorScheme.primary
-            Canvas(modifier) {
-                val c = Offset(size.width / 2f, size.height / 2f)
-                val r = size.minDimension * .46f
-
-                val foreground = if (frame == ZurvanAnalogFrame.ANCIENT) themeForeground else frame.ink
-                val accent = if (frame == ZurvanAnalogFrame.ANCIENT) themeAccent else frame.rim
-                if (frame != ZurvanAnalogFrame.ANCIENT) {
-                    drawCircle(frame.rim, radius = r, center = c)
-                    drawCircle(frame.ink.copy(alpha = .65f), radius = r * .91f, center = c)
-                    drawCircle(frame.dial, radius = r * .87f, center = c)
-                    repeat(60) { i ->
-                        rotate(i * 6f, pivot = c) {
-                            drawLine(frame.ink, Offset(c.x, c.y-r*.84f),
-                                Offset(c.x, c.y-r*(if(i%5==0) .77f else .81f)),
-                                strokeWidth = (if(i%5==0) 1.8.dp else .65.dp).toPx())
-                        }
-                    }
-                    if (frame == ZurvanAnalogFrame.TURQUOISE || frame == ZurvanAnalogFrame.SEPEHR || frame == ZurvanAnalogFrame.AMBER) {
-                        repeat(12) { i ->
-                            rotate(i * 30f, pivot = c) {
-                                val ornament = Path().apply {
-                                    moveTo(c.x, c.y-r*.99f)
-                                    lineTo(c.x+r*.045f, c.y-r*.945f)
-                                    lineTo(c.x, c.y-r*.90f)
-                                    lineTo(c.x-r*.045f, c.y-r*.945f)
-                                    close()
-                                }
-                                drawPath(ornament, androidx.compose.ui.graphics.Color(0xFFEAC66E))
-                            }
-                        }
-                    }
-                    if (frame == ZurvanAnalogFrame.SEPEHR) {
-                        repeat(24) { i ->
-                            val angle = i * 2.39996
-                            val distance = r * (.18f + (i % 7) * .07f)
-                            drawCircle(frame.ink.copy(alpha = .45f), radius = .8.dp.toPx(),
-                                center = Offset(c.x + cos(angle).toFloat()*distance, c.y + sin(angle).toFloat()*distance))
-                        }
-                    }
-                } else {
-                // Twelve-petal radial body, kept independent from the hands and numerals.
-                val petal = Path().apply {
-                    moveTo(c.x, c.y - r * .12f)
-                    cubicTo(c.x - r * .19f, c.y - r * .32f, c.x - r * .20f, c.y - r * .70f, c.x, c.y - r * .96f)
-                    cubicTo(c.x + r * .20f, c.y - r * .70f, c.x + r * .19f, c.y - r * .32f, c.x, c.y - r * .12f)
-                    close()
-                }
-                repeat(12) { i ->
-                    rotate(i * 30f, pivot = c) {
-                        drawPath(petal, color = accent.copy(alpha = .22f))
-                        drawPath(petal, color = foreground.copy(alpha = .55f), style = Stroke(width = 1.dp.toPx()))
+    val context = LocalContext.current
+    val filename = when (frame) {
+        ZurvanAnalogFrame.ANCIENT -> "zurvan-clock-face.png"
+        ZurvanAnalogFrame.TURQUOISE -> "persian-turquoise.png"
+        ZurvanAnalogFrame.SIMIN -> "simin.png"
+        ZurvanAnalogFrame.SEPEHR -> "sepehr.png"
+        ZurvanAnalogFrame.AMBER -> "amber.png"
+    }
+    val bitmap = remember(context, filename) {
+        runCatching {
+            context.assets.open(filename).use { stream ->
+                android.graphics.BitmapFactory.decodeStream(stream,
+                    null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 })?.asImageBitmap()
+            }
+        }.getOrNull()
+    }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        if (bitmap != null) Image(bitmap, contentDescription = frame.title,
+            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        Canvas(Modifier.fillMaxSize()) {
+            val c = Offset(size.width / 2f, size.height / 2f)
+            val r = size.minDimension * .46f
+            val foreground = frame.ink
+            val accent = frame.rim
+            if (bitmap == null) {
+                drawCircle(frame.rim, radius = r, center = c)
+                drawCircle(frame.dial, radius = r * .88f, center = c)
+                repeat(60) { i ->
+                    rotate(i * 6f, pivot = c) {
+                        drawLine(frame.ink, Offset(c.x, c.y-r*.84f),
+                            Offset(c.x, c.y-r*(if(i%5==0) .77f else .81f)),
+                            strokeWidth = (if(i%5==0) 1.8.dp else .65.dp).toPx())
                     }
                 }
-                drawCircle(foreground.copy(alpha = .62f), radius = r * .79f, center = c, style = Stroke(width = 1.4.dp.toPx()))
-                drawCircle(accent.copy(alpha = .45f), radius = r * .96f, center = c, style = Stroke(width = .8.dp.toPx()))
-
-                }
+            }
+            if (frame == ZurvanAnalogFrame.ANCIENT || bitmap == null) {
                 val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                     color = foreground.toArgb()
-                    textSize = if (numeralStyle == ZurvanNumeralStyle.ROMAN) 10.sp.toPx() else 12.sp.toPx()
+                    textSize = size.minDimension * if (numeralStyle == ZurvanNumeralStyle.ROMAN) .053f else .066f
                     textAlign = android.graphics.Paint.Align.CENTER
                     typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.NORMAL)
                 }
                 drawIntoCanvas { canvas ->
                     clockNumerals(numeralStyle).forEachIndexed { i, value ->
                         val angle = Math.toRadians(i * 30.0 - 90.0)
-                        val x = c.x + cos(angle).toFloat() * r * .68f
-                        val y = c.y + sin(angle).toFloat() * r * .68f + paint.textSize * .34f
+                        val x = c.x + cos(angle).toFloat() * size.minDimension * .347f
+                        val y = c.y + sin(angle).toFloat() * size.minDimension * .347f + paint.textSize * .34f
                         canvas.nativeCanvas.drawText(value, x, y, paint)
                     }
                 }
-
+            }
                 fun hand(angle: Double, length: Float, thickness: Float, color: androidx.compose.ui.graphics.Color) {
                     val a = Math.toRadians(angle - 90.0)
                     drawLine(
@@ -204,9 +186,10 @@ private fun AnalogClockFace(frame: ZurvanAnalogFrame, numeralStyle: ZurvanNumera
                         cap = androidx.compose.ui.graphics.StrokeCap.Round
                     )
                 }
-                hand((now.hour % 12 + now.minute / 60.0) * 30.0, r * .38f, 5.dp.toPx(), foreground)
-                hand((now.minute + now.second / 60.0) * 6.0, r * .55f, 3.dp.toPx(), foreground)
-                hand((now.second + now.nano / 1_000_000_000.0) * 6.0, r * .64f, 1.2.dp.toPx(), accent)
-                drawCircle(accent, 4.dp.toPx(), c)
+                hand((now.hour % 12 + now.minute / 60.0) * 30.0, size.minDimension * .20625f, size.minDimension * .021875f, foreground)
+                hand((now.minute + now.second / 60.0) * 6.0, size.minDimension * .29375f, size.minDimension * .0140625f, foreground)
+                hand((now.second + now.nano / 1_000_000_000.0) * 6.0, size.minDimension * .35f, size.minDimension * .00625f, androidx.compose.ui.graphics.Color(0xFFBE4C42))
+                drawCircle(foreground, size.minDimension * .021875f, c)
             }
+    }
 }
