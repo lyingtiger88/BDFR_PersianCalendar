@@ -1017,8 +1017,39 @@ public sealed partial class MainWindow
         AddSettingsAction(contents, "ترتیب تقویم‌ها و اوقات شرعی",
             "تنظیم تقویم شمسی، میلادی و هجری و محاسبه اوقات",
             "تنظیمات کامل", OpenLegacySettings, "\uE787");
-        AddSettingsAction(contents, "مناسبت‌ها", "نمایش مناسبت‌های ثبت‌شده و رسمی",
-            "بازکردن مناسبت‌ها", () => ShowDesktopModule("مناسبت‌ها"), "\uE787");
+        var occasionFilters = new StackPanel { Spacing = 10 };
+        var showOccasions = SettingsActionButton("نمایش مناسبت‌ها", () =>
+        {
+            occasionFilters.Visibility = occasionFilters.Visibility == Visibility.Visible
+                ? Visibility.Collapsed : Visibility.Visible;
+        });
+        occasionFilters.Visibility = Visibility.Collapsed;
+        contents.Children.Add(SettingsOptionRow("مناسبت‌ها", "نمایش یا مخفی کردن مناسبت‌های هر تقویم در کارت روز",
+            showOccasions, "\uE787"));
+        void AddOccasionFilter(string label, bool initial, Action<bool> apply)
+        {
+            var toggle = new ToggleSwitch
+            {
+                Header = label, IsOn = initial,
+                OnContent = "نمایش", OffContent = "مخفی"
+            };
+            toggle.Toggled += (_, _) =>
+            {
+                apply(toggle.IsOn);
+                _settingsService.Save(_settings);
+                BuildCalendar();
+            };
+            occasionFilters.Children.Add(toggle);
+        }
+        AddOccasionFilter("مناسبت‌های شمسی", _settings.ShowPersianOccasions,
+            enabled => _settings.ShowPersianOccasions = enabled);
+        AddOccasionFilter("مناسبت‌های قمری", _settings.ShowHijriOccasions,
+            enabled => _settings.ShowHijriOccasions = enabled);
+        AddOccasionFilter("مناسبت‌های میلادی", _settings.ShowGregorianOccasions,
+            enabled => _settings.ShowGregorianOccasions = enabled);
+        occasionFilters.Children.Add(SettingsHint("مناسبت‌های بدون دسته‌بندی مشخص و وضعیت تعطیلات رسمی حفظ می‌شوند."));
+        contents.Children.Add(occasionFilters);
+        AddSettingsSeparator(contents);
 
         var calendarList = new ListView
         {
