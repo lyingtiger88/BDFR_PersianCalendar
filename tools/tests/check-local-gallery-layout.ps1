@@ -22,3 +22,24 @@ if (@($positions | Select-Object -Unique).Count -ne 8) {
     throw 'Gallery grid must allocate eight unique cells to eight thumbnails.'
 }
 Write-Host 'Local gallery layout guard passed: 8 thumbnails map to 8 distinct cells in 4 columns.'
+
+
+# Regression guard: Wallhaven's category field must control gallery grouping;
+# tags are not source categories, and historic tag folders must stay visible.
+$service = Get-Content (Join-Path $PSScriptRoot '..\..\src\BDFR.PersianCalendar.Desktop\WallpaperProviderService.cs') -Raw
+foreach ($required in @(
+    'var category = NormalizeSiteCategory(item.Category);',
+    'GetStoredSiteCategory(path) == requested',
+    'GetStoredSiteCategory(path) == "legacy"',
+    '"general", "anime", "people"',
+    'Path.ChangeExtension(imagePath, ".json")'
+)) {
+    if (-not $service.Contains($required)) { throw "Gallery category invariant missing: $required" }
+}
+if ($service.Contains('SanitizeCategory(item.Tags.FirstOrDefault() ?? item.Category)')) {
+    throw 'Regression: Wallhaven tags are being misused as gallery categories.'
+}
+foreach ($required in @('عمومی (General)', 'انیمه (Anime)', 'افراد (People)', 'Tag = "legacy"')) {
+    if (-not $source.Contains($required)) { throw "Gallery category picker missing: $required" }
+}
+Write-Host 'Wallhaven gallery category guard passed: General, Anime, People and legacy downloads.'
