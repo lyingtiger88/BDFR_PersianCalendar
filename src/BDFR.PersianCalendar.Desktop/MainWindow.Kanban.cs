@@ -51,6 +51,7 @@ public sealed partial class MainWindow
         public bool Archived { get; set; }
         public int Order { get; set; }
         public List<DesktopKanbanTask> Checklist { get; set; } = new();
+        public List<DesktopKanbanChecklist> Checklists { get; set; } = new();
         public List<string> Comments { get; set; } = new();
         public List<DesktopKanbanActivity> Activity { get; set; } = new();
         public List<DesktopKanbanAttachment> Attachments { get; set; } = new();
@@ -69,6 +70,11 @@ public sealed partial class MainWindow
         public string Detail { get; set; } = "";
     }
     private sealed class DesktopKanbanTask { public string Name { get; set; } = ""; public bool Done { get; set; } }
+    private sealed class DesktopKanbanChecklist
+    {
+        public string Name { get; set; } = "چک‌لیست";
+        public List<DesktopKanbanTask> Items { get; set; } = new();
+    }
     private DesktopKanbanData? _personalKanbanData;
     private string? _activeKanbanBoard;
     private bool _kanbanShowArchive;
@@ -1073,8 +1079,11 @@ public sealed partial class MainWindow
         var lane = new ComboBox { Header = "انتقال به ستون", MinWidth = 200 };
         foreach (var column in lanes) lane.Items.Add(column.Name);
         lane.SelectedIndex = Math.Max(0, lanes.FindIndex(x => x.Id == card.LaneId));
-        var checklist = new TextBox { Header = "چک‌لیست (هر خط یک مورد؛ [x] یعنی انجام‌شده)",
-            Text = string.Join(Environment.NewLine, card.Checklist.Select(x => (x.Done ? "[x] " : "[ ] ") + x.Name)),
+        var existingChecklists = card.Checklists.Count > 0 ? card.Checklists :
+            new List<DesktopKanbanChecklist> { new() { Name = "چک‌لیست", Items = card.Checklist } };
+        var checklist = new TextBox { Header = "چند چک‌لیست: عنوان هر گروه با ## نام؛ [x] یعنی انجام‌شده",
+            Text = string.Join(Environment.NewLine, existingChecklists.SelectMany(group =>
+                new[] { "## " + group.Name }.Concat(group.Items.Select(item => (item.Done ? "[x] " : "[ ] ") + item.Name)))),
             AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 80 };
         var comments = new TextBox { Header = "نظرات (هر خط یک نظر)",
             Text = string.Join(Environment.NewLine, card.Comments),
@@ -1264,14 +1273,36 @@ public sealed partial class MainWindow
                 card.Order = data.Cards.Count(x => x.LaneId == newLane);
             }
         }
-        card.Checklist = checklist.Text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(x => x.Trim()).Where(x => x.Length > 0)
-            .Select(x => new DesktopKanbanTask
+        var parsedChecklists = new List<DesktopKanbanChecklist>();
+        var currentChecklist = new DesktopKanbanChecklist { Name = "چک‌لیست" };
+        var hasChecklistHeading = false;
+        foreach (var rawLine in checklist.Text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = rawLine.Trim();
+            if (line.StartsWith("## ", StringComparison.Ordinal) && line.Length > 3)
             {
-                Done = x.StartsWith("[x]", StringComparison.OrdinalIgnoreCase),
-                Name = x.StartsWith("[x]", StringComparison.OrdinalIgnoreCase) || x.StartsWith("[ ]")
-                    ? x.Substring(3).Trim() : x
-            }).ToList();
+                if (currentChecklist.Items.Count > 0 || hasChecklistHeading)
+                    parsedChecklists.Add(currentChecklist);
+                var groupName = line.Substring(3).Trim();
+                currentChecklist = new DesktopKanbanChecklist
+                {
+                    Name = groupName.Substring(0, Math.Min(80, groupName.Length))
+                };
+                hasChecklistHeading = true;
+                continue;
+            }
+            if (line.Length == 0) continue;
+            var done = line.StartsWith("[x]", StringComparison.OrdinalIgnoreCase);
+            var itemName = line.StartsWith("[x]", StringComparison.OrdinalIgnoreCase) || line.StartsWith("[ ]")
+                ? line.Substring(3).Trim() : line;
+            if (itemName.Length > 0) currentChecklist.Items.Add(new DesktopKanbanTask { Name = itemName, Done = done });
+        }
+        if (currentChecklist.Items.Count > 0 || parsedChecklists.Count == 0)
+            parsedChecklists.Add(currentChecklist);
+        if (parsedChecklists.Count > 20 || parsedChecklists.Any(x => x.Items.Count > 200))
+            throw new InvalidOperationException("تعداد چک‌لیست‌ها یا موارد هر چک‌لیست بیش از حد مجاز است.");
+        card.Checklists = parsedChecklists;
+        card.Checklist = parsedChecklists.FirstOrDefault()?.Items ?? new List<DesktopKanbanTask>();
         card.Comments = comments.Text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
             .Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
         card.Activity.Add(new DesktopKanbanActivity
