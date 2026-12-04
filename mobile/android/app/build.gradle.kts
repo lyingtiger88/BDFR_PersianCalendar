@@ -12,6 +12,7 @@ android {
     sourceSets.getByName("main").assets.srcDir("../../../picture/zodiac")
     // Bundle the exact same original clock PNGs used by Windows.
     sourceSets.getByName("main").assets.srcDir("../../../picture/clock")
+    sourceSets.getByName("main").assets.srcDir("../../../data/occasions")
 
     buildFeatures {
         compose = true
