@@ -100,6 +100,7 @@ public sealed partial class MainWindow : Window
     private readonly TextBox SpecialHourBox = new();
     private readonly TextBox SpecialMinuteBox = new();
     private readonly ComboBox SpecialReminderDaysBox = new();
+    private readonly ComboBox SpecialRingColorBox = CreateOccasionRingPicker("gold");
     private readonly TextBox QuickAddBox = new();
     private readonly TextBlock StatusText = new();
     private readonly TextBlock SyncProgress = new();
@@ -1333,6 +1334,7 @@ public sealed partial class MainWindow : Window
             SpecialReminderDaysBox.Items.Add(reminderDay.ToString(CultureInfo.InvariantCulture));
         SpecialReminderDaysBox.SelectedItem = "7";
         stack.Children.Add(SpecialReminderDaysBox);
+        stack.Children.Add(SpecialRingColorBox);
         RefreshSpecialOccasionMonthChoices();
 
         var addSpecial = MakeButton("ثبت مناسبت و یادآورها");
@@ -6082,14 +6084,13 @@ public sealed partial class MainWindow : Window
                     personalActions.Children.Add(editPersonal);
                     personalActions.Children.Add(deletePersonal);
                     personalRow.Children.Add(personalActions);
-                    OccasionsPanel.Children.Add(new Border
+                    OccasionsPanel.Children.Add(ApplyPersonalOccasionRing(new Border
                     {
                         BorderThickness = new Thickness(1.5),
-                        BorderBrush = ThemeService.Brush("#FFD6A63B"),
                         Background = BrushWithAlpha("#FFFFD76A", 0x0C),
                         CornerRadius = new CornerRadius(10),
                         Child = personalRow
-                    });
+                    }, personalItem.Id));
                     continue;
                 }
 
@@ -6997,6 +6998,89 @@ public sealed partial class MainWindow : Window
         StatusText.Text = "کار حذف شد.";
     }
 
+    private static ComboBox CreateOccasionRingPicker(string selected)
+    {
+        var picker = new ComboBox { Header = "رنگ حلقه مناسبت", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var colors = new (string Key, string Title)[]
+        {
+            ("gold", "طلایی"), ("rainbow", "رنگین‌کمانی چرخشی"),
+            ("#FFE53935", "قرمز"), ("#FFEC4899", "صورتی"),
+            ("#FF8B5CF6", "بنفش"), ("#FF2563EB", "آبی"),
+            ("#FF06B6D4", "فیروزه‌ای"), ("#FF16A34A", "سبز"),
+            ("#FFF97316", "نارنجی"), ("#FF64748B", "خاکستری")
+        };
+        foreach (var color in colors)
+            picker.Items.Add(new ComboBoxItem { Content = color.Title, Tag = color.Key });
+        picker.SelectedIndex = Math.Max(0, Array.FindIndex(colors, x => x.Key == selected));
+        return picker;
+    }
+
+    private string OccasionRingColor(string id)
+        => _settings.PersonalOccasionRingColors.TryGetValue(id, out var color) ? color : "gold";
+
+    private static string SelectedOccasionRingColor(ComboBox picker)
+        => (picker.SelectedItem as ComboBoxItem)?.Tag as string ?? "gold";
+
+    // One timer for all attached rainbow rings; no timer per card.
+    private readonly HashSet<LinearGradientBrush> _animatedOccasionRings = new();
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _occasionRingTimer;
+
+    private Border ApplyPersonalOccasionRing(Border border, string id)
+    {
+        var color = OccasionRingColor(id);
+        if (color != "rainbow")
+        {
+            border.BorderBrush = ThemeService.Brush(color == "gold" ? "#FFD6A63B" : color);
+            return border;
+        }
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new Windows.Foundation.Point(0, 0),
+            EndPoint = new Windows.Foundation.Point(1, 1)
+        };
+        var colors = new uint[] { 0xFFE53935, 0xFFF97316, 0xFFFACC15, 0xFF16A34A, 0xFF2563EB, 0xFF8B5CF6, 0xFFE53935 };
+        for (var i = 0; i < colors.Length; i++)
+        {
+            var rgb = colors[i];
+            brush.GradientStops.Add(new GradientStop
+            {
+                Color = Windows.UI.Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb),
+                Offset = (double)i / (colors.Length - 1)
+            });
+        }
+        border.BorderBrush = brush;
+        border.Loaded += (_, _) =>
+        {
+            _animatedOccasionRings.Add(brush);
+            if (_occasionRingTimer is null)
+            {
+                _occasionRingTimer = DispatcherQueue.CreateTimer();
+                _occasionRingTimer.Interval = TimeSpan.FromMilliseconds(50);
+                _occasionRingTimer.Tick += (_, _) =>
+                {
+                    var angle = (System.Diagnostics.Stopwatch.GetTimestamp() /
+                        (double)System.Diagnostics.Stopwatch.Frequency % 6.0) * Math.PI / 3.0;
+                    var x = Math.Cos(angle) * .5;
+                    var y = Math.Sin(angle) * .5;
+                    var start = new Windows.Foundation.Point(.5 - x, .5 - y);
+                    var end = new Windows.Foundation.Point(.5 + x, .5 + y);
+                    foreach (var ring in _animatedOccasionRings)
+                    {
+                        ring.StartPoint = start;
+                        ring.EndPoint = end;
+                    }
+                };
+            }
+            _occasionRingTimer.Start();
+        };
+        border.Unloaded += (_, _) =>
+        {
+            _animatedOccasionRings.Remove(brush);
+            if (_animatedOccasionRings.Count == 0) _occasionRingTimer?.Stop();
+        };
+        return border;
+    }
+
     private async Task EditSpecialOccasionAsync(SpecialOccasion item)
     {
         var title = new TextBox { Header = "عنوان مناسبت", Text = item.Title };
@@ -7007,7 +7091,8 @@ public sealed partial class MainWindow : Window
         var day = CreateDatePartBox("روز", "1 تا 31"); day.Text = item.Day.ToString(CultureInfo.InvariantCulture);
         var reminders = new TextBox { Header = "روزهای یادآوری قبل از مناسبت", Text = string.Join(",", item.ReminderDaysBefore) };
         var form = new StackPanel { Spacing = 8, Width = 400 };
-        foreach (var control in new FrameworkElement[] { title, calendar, month, day, reminders }) form.Children.Add(control);
+        var ringColor = CreateOccasionRingPicker(OccasionRingColor(item.Id));
+        foreach (var control in new FrameworkElement[] { title, calendar, month, day, reminders, ringColor }) form.Children.Add(control);
         var dialog = new ContentDialog
         {
             Title = "ویرایش مناسبت شخصی", Content = new ScrollViewer { Content = form, MaxHeight = 500 },
@@ -7033,6 +7118,8 @@ public sealed partial class MainWindow : Window
             .Where(x => x >= 0).Distinct().OrderByDescending(x => x).ToArray();
         var updated = item with { Title = title.Text.Trim(), CalendarSystem = system, Month = m, Day = d, ReminderDaysBefore = days.Length == 0 ? [0] : days };
         await _repository.UpdateSpecialOccasionAsync(updated);
+        _settings.PersonalOccasionRingColors[item.Id] = SelectedOccasionRingColor(ringColor);
+        _settingsService.Save(_settings);
         await _repository.DeleteRemindersForItemAsync(CalendarItemKind.SpecialOccasion, item.Id);
         await _specialOccasions.EnsureUpcomingRemindersAsync(new TimeOnly(9, 0));
         await _repository.AddActivityAsync(new ActivityLogEntry(
@@ -7047,6 +7134,8 @@ public sealed partial class MainWindow : Window
     {
         if (!await ConfirmDeleteAsync("حذف مناسبت شخصی", $"مناسبت «{item.Title}» و یادآورهای وابسته حذف شوند؟")) return;
         await _repository.DeleteSpecialOccasionAsync(item.Id);
+        _settings.PersonalOccasionRingColors.Remove(item.Id);
+        _settingsService.Save(_settings);
         await _repository.AddActivityAsync(new ActivityLogEntry(
             Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow, "special-occasion-deleted",
             CalendarItemKind.SpecialOccasion, item.Id, item.Title));
@@ -7381,13 +7470,17 @@ public sealed partial class MainWindow : Window
                 _ => CalendarSystemKind.Persian
             };
 
-            await _specialOccasions.AddAnnualAsync(
+            var ringColor = SelectedOccasionRingColor(SpecialRingColorBox);
+            var created = await _specialOccasions.AddAnnualAsync(
                 SpecialTitleBox.Text.Trim(),
                 calendarSystem,
                 month,
                 day,
                 reminderDays,
                 notificationTime);
+            _settings.PersonalOccasionRingColors[created.Id] = ringColor;
+            _settingsService.Save(_settings);
+            SpecialRingColorBox.SelectedIndex = 0;
 
             SpecialTitleBox.Text = "";
             StatusText.Text = "مناسبت شخصی و یادآورهای سالانه ثبت شد.";
