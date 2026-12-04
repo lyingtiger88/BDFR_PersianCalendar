@@ -7,7 +7,12 @@ $end = $source.IndexOf('root.Children.Add(Card("گالری محلی"', $start)
 if ($start -lt 0 -or $end -le $start) { throw "Local gallery implementation not found." }
 $gallery = $source.Substring($start, $end - $start)
 foreach ($fragment in @(
-    'for (var index = 0; index < files.Count; index++)',
+    'for (var index = galleryRendered; index < end; index++)',
+    'await Task.Run(() => _wallpaperService.GetGalleryFiles(selectedCategory))',
+    'generation != galleryGeneration',
+    'Math.Min(files.Count, galleryRendered + galleryPageSize)',
+    'galleryRendered = index + 1;',
+    'request != previewGeneration',
     'var path = files[index];',
     'var row = (index / 4) + 1;',
     'var column = index % 4;',
