@@ -572,6 +572,22 @@ public sealed partial class MainWindow
                 _activeKanbanBoard = null; Refresh();
             };
             header.Children.Add(delete);
+            var exportBackup = MakeButton("پشتیبان‌گیری ZIP");
+            exportBackup.Click += async (_, _) =>
+            {
+                try { await ExportDesktopKanbanBackupAsync(data); }
+                catch (Exception ex) { StatusText.Text = "تهیه نسخه پشتیبان ناموفق بود: " + ex.Message; }
+            };
+            header.Children.Add(exportBackup);
+            var importBackup = MakeButton("بازیابی ZIP");
+            importBackup.IsEnabled = _licenseCanWrite;
+            importBackup.Click += async (_, _) =>
+            {
+                if (!await ConfirmKanbanAsync("بازیابی، اطلاعات فعلی کانبان را با نسخه پشتیبان جایگزین می‌کند. ادامه می‌دهید؟")) return;
+                try { await ImportDesktopKanbanBackupAsync(); Refresh(); }
+                catch (Exception ex) { StatusText.Text = "بازیابی نسخه پشتیبان ناموفق بود: " + ex.Message; }
+            };
+            header.Children.Add(importBackup);
             root.Children.Add(header);
 
             var filter = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
