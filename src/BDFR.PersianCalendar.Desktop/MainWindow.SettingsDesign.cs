@@ -988,32 +988,19 @@ public sealed partial class MainWindow
         analogOptions.Children.Add(SettingsOptionRow("قاب ساعت آنالوگ", "پنج طرح مستقل ساعت زروان", framePicker, "\uE823"));
         analogOptions.Children.Add(framePreview);
 
-        var numeralStyle = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-        numeralStyle.Items.Add(new ComboBoxItem { Content = "خوارزمی", Tag = "khwarazmi" });
-        numeralStyle.Items.Add(new ComboBoxItem { Content = "پهلوی", Tag = "pahlavi" });
-        numeralStyle.Items.Add(new ComboBoxItem { Content = "میخی", Tag = "cuneiform" });
-        numeralStyle.Items.Add(new ComboBoxItem { Content = "رومی", Tag = "roman" });
-        var numeralStyles = new[] { "khwarazmi", "pahlavi", "cuneiform", "roman" };
-        numeralStyle.SelectedIndex = Math.Max(0, Array.IndexOf(numeralStyles, _settings.CalendarClockNumeralStyle));
-        numeralStyle.SelectionChanged += (_, _) =>
+        analogOptions.Children.Add(new TextBlock
         {
-            if (numeralStyle.SelectedItem is ComboBoxItem item && item.Tag is string style)
-            {
-                _settings.CalendarClockNumeralStyle = style;
-                _settingsService.Save(_settings);
-                AddClockNumerals();
-                UpdateZurvanClock();
-            }
-        };
-        analogOptions.Children.Add(SettingsOptionRow("سبک شمارگان", "خوارزمی، پهلوی، میخی یا رومی", numeralStyle, "\uE8D2"));
-        numeralStyle.IsEnabled = _settings.CalendarAnalogClockFrame == "ancient" || !AnalogFrames.Any(x => x.Id == _settings.CalendarAnalogClockFrame);
+            Text = "شمارگان هر قاب بخشی از تصویر اصلی آن است.",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 11,
+            Foreground = ThemeService.Brush(_theme.SecondaryText)
+        });
         framePicker.SelectionChanged += (_, _) =>
         {
             if (framePicker.SelectedItem is not ComboBoxItem item || item.Tag is not string frame) return;
             _settings.CalendarAnalogClockFrame = frame;
             _settingsService.Save(_settings);
             framePreview.Source = ClockFrameSource(frame);
-            numeralStyle.IsEnabled = frame == "ancient";
             ApplyAnalogClockFrame();
         };
         clockGroup.Children.Add(analogOptions);
