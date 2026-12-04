@@ -71,9 +71,20 @@ object ZurvanOccasionDatabase {
         }
     }
 
+    private fun catalogText(context: Context, year: Int = 1405): String? {
+        val cached = context.getSharedPreferences(prefs, Context.MODE_PRIVATE).getString("catalog", null)
+        val bundled = runCatching { context.assets.open("years/$year.json").bufferedReader().use { it.readText() } }.getOrNull()
+        val matchingCache = cached?.takeIf { runCatching { JSONObject(it).optInt("year") == year }.getOrDefault(false) }
+        // An upgraded bundled catalog replaces old caches lacking explicit source calendars.
+        val hasOrigins = matchingCache?.let { raw -> runCatching {
+            val rows = JSONObject(raw).getJSONArray("entries")
+            rows.length() > 0 && (0 until rows.length()).all { rows.getJSONObject(it).has("sourceCalendar") }
+        }.getOrDefault(false) } == true
+        return if (hasOrigins) matchingCache else bundled ?: matchingCache
+    }
+
     fun current(context: Context): List<LocalOccasion>? {
-        val raw = context.getSharedPreferences(prefs, Context.MODE_PRIVATE)
-            .getString("catalog", null) ?: return null
+        val raw = catalogText(context) ?: return null
         return runCatching {
             val a = JSONObject(raw).getJSONArray("entries")
             (0 until a.length()).map { i ->
@@ -88,8 +99,7 @@ object ZurvanOccasionDatabase {
         }.getOrNull()
     }
     fun officialTimeline(context: Context, year: Int): List<OfficialAnnualOccasion> {
-        val raw = context.getSharedPreferences(prefs, Context.MODE_PRIVATE)
-            .getString("catalog", null) ?: return emptyList()
+        val raw = catalogText(context, year) ?: return emptyList()
         return runCatching {
             val root = JSONObject(raw)
             require(root.optInt("year") == year) { "پایگاه مناسبت سال در دسترس نیست" }
