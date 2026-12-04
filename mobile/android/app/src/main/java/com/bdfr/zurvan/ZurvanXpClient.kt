@@ -90,13 +90,24 @@ internal class ZurvanXpClient(context: Context) {
         call("/functions/v1/zurvan-user-progress", JSONObject().put("action", "claim_open"), token)
     }
 
+    suspend fun refreshDeviceTrial(): JSONObject = withContext(Dispatchers.IO) {
+        val local = ZurvanTrialPolicy.evaluate(storageContext)
+        val payload = JSONObject().put("key_fingerprint", ZurvanTrialPolicy.fingerprint(storageContext))
+            .put("previous_expiry", java.time.Instant.ofEpochMilli(local.expiresAtMillis).toString())
+        val result = call("/functions/v1/zurvan-device-trial-clock", payload)
+        val expiry = java.time.Instant.parse(result.getString("expires_at")).toEpochMilli()
+        ZurvanTrialPolicy.retainServerExpiry(storageContext, expiry)
+        result
+    }
+
     /** Signed-in and verified server entitlements are authoritative. */
     suspend fun licenseStatus(): JSONObject? = withContext(Dispatchers.IO) {
         val token = accessToken() ?: return@withContext null
-        call("/functions/v1/zurvan-license-status", JSONObject(), token)
+        call("/functions/v1/zurvan-license-status", JSONObject().put("key_fingerprint", ZurvanTrialPolicy.fingerprint(storageContext)), token)
     }
 
     suspend fun refreshEntitlement(): Boolean = withContext(Dispatchers.IO) {
+        runCatching { refreshDeviceTrial() }
         val response = licenseStatus()
         if (response?.optString("mode") == "trial") {
             val expiry = runCatching { java.time.Instant.parse(response.optString("expires_at")).toEpochMilli() }.getOrNull()
