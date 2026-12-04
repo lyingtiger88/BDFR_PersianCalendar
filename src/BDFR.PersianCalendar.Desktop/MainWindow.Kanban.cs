@@ -216,6 +216,68 @@ public sealed partial class MainWindow
         var root = new StackPanel { Spacing = 14, FlowDirection = FlowDirection.RightToLeft };
         void Refresh() => Render();
 
+        // Drag transactions are saved exactly once; disk errors restore card positions.
+        bool MoveCardTo(string cardId, string laneId, string? beforeId = null)
+        {
+            if (!_licenseCanWrite || _kanbanShowArchive || _kanbanSortMode != 0 ||
+                _kanbanSearch.Length > 0 || _kanbanPriorityFilter != "all") return false;
+            var card = data.Cards.FirstOrDefault(x => x.Id == cardId && !x.Archived);
+            var lane = data.Lanes.FirstOrDefault(x => x.Id == laneId);
+            if (card is null || lane is null || beforeId == cardId ||
+                data.Lanes.FirstOrDefault(x => x.Id == card.LaneId)?.BoardId != lane.BoardId)
+                return false;
+            var previous = data.Cards.ToDictionary(x => x.Id, x => (x.LaneId, x.Order, x.CompletedAt));
+            var oldActivityCount = card.Activity.Count;
+            var previousLane = card.LaneId;
+            var destination = data.Cards.Where(x => x.LaneId == laneId &&
+                x.Id != card.Id && !x.Archived).OrderBy(x => x.Order).ToList();
+            var index = beforeId is null ? destination.Count : destination.FindIndex(x => x.Id == beforeId);
+            if (index < 0) index = destination.Count;
+            destination.Insert(index, card);
+            card.LaneId = laneId;
+            if (previousLane != laneId)
+            {
+                card.CompletedAt = IsKanbanDoneLane(lane) ? DateTime.UtcNow : null;
+                card.Activity.Add(new DesktopKanbanActivity {
+                    At = DateTime.UtcNow, Action = "moved",
+                    Detail = "کارت به ستون «" + lane.Name + "» منتقل شد"
+                });
+            }
+            for (var i = 0; i < destination.Count; i++) destination[i].Order = i;
+            if (previousLane != laneId)
+            {
+                var source = data.Cards.Where(x => x.LaneId == previousLane &&
+                    !x.Archived).OrderBy(x => x.Order).ToList();
+                for (var i = 0; i < source.Count; i++) source[i].Order = i;
+            }
+            if (SaveDesktopKanban()) { Refresh(); return true; }
+            foreach (var row in data.Cards)
+                if (previous.TryGetValue(row.Id, out var old))
+                { row.LaneId = old.LaneId; row.Order = old.Order; row.CompletedAt = old.CompletedAt; }
+            if (card.Activity.Count > oldActivityCount)
+                card.Activity.RemoveRange(oldActivityCount, card.Activity.Count - oldActivityCount);
+            Refresh();
+            return false;
+        }
+
+        bool MoveLaneBefore(string draggedId, string targetId)
+        {
+            if (!_licenseCanWrite || draggedId == targetId) return false;
+            var ordered = data.Lanes.Where(x => x.BoardId == _activeKanbanBoard)
+                .OrderBy(x => x.Order).ToList();
+            var dragged = ordered.FirstOrDefault(x => x.Id == draggedId);
+            var target = ordered.FirstOrDefault(x => x.Id == targetId);
+            if (dragged is null || target is null) return false;
+            var previous = ordered.ToDictionary(x => x.Id, x => x.Order);
+            ordered.Remove(dragged);
+            ordered.Insert(ordered.IndexOf(target), dragged);
+            for (var i = 0; i < ordered.Count; i++) ordered[i].Order = i;
+            if (SaveDesktopKanban()) { Refresh(); return true; }
+            foreach (var item in ordered) item.Order = previous[item.Id];
+            Refresh();
+            return false;
+        }
+
         void Render()
         {
             root.Children.Clear();
@@ -432,6 +494,15 @@ public sealed partial class MainWindow
                     }
                     SaveDesktopKanban(); Refresh();
                 };
+                var laneDragHandle = MakeButton("⠿");
+                laneDragHandle.CanDrag = true;
+                ToolTipService.SetToolTip(laneDragHandle, "جابجایی ستون با کشیدن این دستگیره");
+                laneDragHandle.DragStarting += (_, args) =>
+                {
+                    args.Data.SetText("lane:" + lane.Id);
+                    args.Data.RequestedOperation = DataPackageOperation.Move;
+                };
+                controls.Children.Insert(0, laneDragHandle);
                 controls.Children.Add(options);
                 controls.Children.Add(new TextBlock {
                     Text = data.Cards.Count(x => x.LaneId == lane.Id && !x.Archived).ToString(),
@@ -598,8 +669,23 @@ public sealed partial class MainWindow
                     };
                     draggable.DragStarting += (_, args) =>
                     {
-                        args.Data.SetText(card.Id);
+                        args.Data.SetText("card:" + card.Id);
                         args.Data.RequestedOperation = DataPackageOperation.Move;
+                    };
+                    draggable.AllowDrop = _kanbanSortMode == 0 && !_kanbanShowArchive &&
+                        _kanbanSearch.Length == 0 && _kanbanPriorityFilter == "all";
+                    draggable.DragOver += (_, args) =>
+                    {
+                        if (args.DataView.Contains(StandardDataFormats.Text))
+                            args.AcceptedOperation = DataPackageOperation.Move;
+                    };
+                    draggable.Drop += async (_, args) =>
+                    {
+                        if (!args.DataView.Contains(StandardDataFormats.Text)) return;
+                        var payload = await args.DataView.GetTextAsync();
+                        if (!payload.StartsWith("card:", StringComparison.Ordinal)) return;
+                        args.Handled = true;
+                        MoveCardTo(payload.Substring(5), lane.Id, card.Id);
                     };
                     column.Children.Add(draggable);
                 }
@@ -638,18 +724,12 @@ public sealed partial class MainWindow
                 dropColumn.Drop += async (_, args) =>
                 {
                     if (!args.DataView.Contains(StandardDataFormats.Text)) return;
-                    var id = await args.DataView.GetTextAsync();
-                    var dragged = data.Cards.FirstOrDefault(x => x.Id == id);
-                    if (dragged is null || dragged.Archived || dragged.LaneId == lane.Id) return;
-                    dragged.LaneId = lane.Id;
-                    dragged.CompletedAt = IsKanbanDoneLane(lane) ? DateTime.UtcNow : null;
-                    dragged.Order = data.Cards.Count(x => x.LaneId == lane.Id);
-                    dragged.Activity.Add(new DesktopKanbanActivity
-                    {
-                        At = DateTime.UtcNow, Action = "moved", Detail = "کارت به ستون «" + lane.Name + "» منتقل شد"
-                    });
-                    SaveDesktopKanban();
-                    Refresh();
+                    var payload = await args.DataView.GetTextAsync();
+                    args.Handled = true;
+                    if (payload.StartsWith("lane:", StringComparison.Ordinal))
+                        MoveLaneBefore(payload.Substring(5), lane.Id);
+                    else if (payload.StartsWith("card:", StringComparison.Ordinal))
+                        MoveCardTo(payload.Substring(5), lane.Id);
                 };
                 boardColumns.Children.Add(dropColumn);
             }
