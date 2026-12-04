@@ -14,9 +14,12 @@ public sealed record WallpaperItem(
     string ImageUrl,
     string PageUrl,
     string ThumbnailUrl,
-    IReadOnlyList<string> Tags);
+    IReadOnlyList<string> Tags,
+    string Provider = "Wallhaven",
+    string Attribution = "",
+    string LicenseUrl = "");
 
-public sealed record WallpaperSearchResult(IReadOnlyList<WallpaperItem> Items, int CurrentPage, int TotalPages);
+public sealed record WallpaperSearchResult(IReadOnlyList<WallpaperItem> Items, int CurrentPage, int TotalPages, string Source = "wallhaven");
 
 public sealed class WallpaperProviderService
 {
@@ -42,9 +45,39 @@ public sealed class WallpaperProviderService
         int minimumWidth,
         int minimumHeight,
         int page = 1,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string provider = "auto")
     {
         page = Math.Clamp(page, 1, 100);
+        if (provider is "openverse" or "wikimedia")
+            return await WallpaperAlternateProviders.SearchAsync(
+                provider, query, category, minimumWidth, minimumHeight, page, cancellationToken);
+        if (provider is not ("auto" or "wallhaven"))
+            throw new ArgumentException("Unknown wallpaper source", nameof(provider));
+        if (provider == "auto")
+        {
+            // Probe by performing the actual search. Successful HTTP with zero
+            // matching images is not considered a usable result for auto mode.
+            foreach (var candidate in new[] { "wallhaven", "openverse", "wikimedia" })
+            {
+                try
+                {
+                    var results = await SearchPageAsync(query, category, minimumWidth,
+                        minimumHeight, page, cancellationToken, candidate);
+                    if (results.Items.Count > 0) return results;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex) when (ex is HttpRequestException or
+                    TaskCanceledException or JsonException or InvalidOperationException)
+                {
+                    // Move on when DNS, TLS, connectivity, throttling or API parsing fails.
+                }
+            }
+            return new WallpaperSearchResult(Array.Empty<WallpaperItem>(), page, page, "unavailable");
+        }
         minimumWidth = Math.Clamp(minimumWidth, 800, 16384);
         minimumHeight = Math.Clamp(minimumHeight, 600, 16384);
         // Wallhaven's "atleast" filter expects one of its supported resolution
@@ -134,22 +167,55 @@ public sealed class WallpaperProviderService
     {
         if (!Uri.TryCreate(item.ImageUrl, UriKind.Absolute, out var uri) ||
             uri.Scheme != Uri.UriSchemeHttps ||
-            !uri.Host.EndsWith("wallhaven.cc", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("نشانی تصویر از منبع معتبر نیست.");
+            !WallpaperAlternateProviders.PublicHttps(item.ImageUrl))
+            throw new InvalidOperationException("نشانی تصویر معتبر نیست.");
+
+        // External providers may host originals on a different CDN. For Wikimedia
+        // use the official upload host; for Openverse only allow public HTTPS.
+        if (item.Provider == "Wallhaven" &&
+            !uri.Host.Equals("wallhaven.cc", StringComparison.OrdinalIgnoreCase) &&
+            !uri.Host.EndsWith(".wallhaven.cc", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("میزبان تصویر Wallhaven معتبر نیست.");
+        if (item.Provider == "Wikimedia Commons" &&
+            !uri.Host.Equals("upload.wikimedia.org", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("میزبان فایل Wikimedia معتبر نیست.");
+        if (item.Provider is not ("Wallhaven" or "Wikimedia Commons" or "Openverse"))
+            throw new InvalidOperationException("منبع تصویر پشتیبانی نمی‌شود.");
 
         var extension = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant();
         if (extension is not (".jpg" or ".jpeg" or ".png" or ".webp"))
-            throw new InvalidOperationException("قالب تصویر پشتیبانی نمی‌شود.");
+            extension = ""; // Some Openverse URLs use extension-less CDN assets.
 
-        // Wallhaven's category is authoritative; the first image tag is NOT a category.
+        // Keep source categories stable and avoid filename collisions across sites.
         var category = NormalizeSiteCategory(item.Category);
         var folder = Path.Combine(GalleryRoot, category);
         Directory.CreateDirectory(folder);
-        var target = Path.Combine(folder, item.Id + extension);
-        if (File.Exists(target)) return target;
+        var filePrefix = item.Provider switch
+        {
+            "Wikimedia Commons" => "wikimedia-",
+            "Openverse" => "openverse-",
+            _ => ""
+        };
+        var safeId = new string(item.Id.Where(ch => char.IsLetterOrDigit(ch) || ch == '-').Take(80).ToArray());
+        if (safeId.Length == 0) throw new InvalidOperationException("شناسه تصویر معتبر نیست.");
+        var targetPrefix = Path.Combine(folder, filePrefix + safeId);
+        foreach (var type in new[] { ".jpg", ".jpeg", ".png", ".webp" })
+            if (File.Exists(targetPrefix + type)) return targetPrefix + type;
 
         using var response = await Client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         response.EnsureSuccessStatusCode();
+        var mediaType = response.Content.Headers.ContentType?.MediaType?.ToLowerInvariant();
+        var contentExtension = mediaType switch
+        {
+            "image/jpeg" => ".jpg",
+            "image/png" => ".png",
+            "image/webp" => ".webp",
+            _ => ""
+        };
+        if (contentExtension.Length == 0)
+            throw new InvalidDataException("فرمت دریافتی تصویر پشتیبانی نمی‌شود.");
+        extension = contentExtension;
+        var target = targetPrefix + extension;
         if (response.Content.Headers.ContentLength is long length && (length <= 0 || length > MaxDownloadBytes))
             throw new InvalidOperationException("حجم تصویر خارج از محدوده مجاز است.");
 
@@ -180,7 +246,7 @@ public sealed class WallpaperProviderService
             {
                 item.Id, item.Title, item.Category, GalleryCategory = category, item.Width, item.Height,
                 item.PageUrl, item.ImageUrl, item.Tags,
-                Provider = "Wallhaven", DownloadedAtUtc = DateTimeOffset.UtcNow
+                item.Provider, item.Attribution, item.LicenseUrl, DownloadedAtUtc = DateTimeOffset.UtcNow
             };
             await File.WriteAllTextAsync(Path.ChangeExtension(target, ".json"),
                 JsonSerializer.Serialize(metadata, new JsonSerializerOptions { WriteIndented = true }),
