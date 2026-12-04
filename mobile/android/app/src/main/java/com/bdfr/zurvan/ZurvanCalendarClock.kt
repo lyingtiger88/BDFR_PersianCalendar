@@ -98,15 +98,7 @@ internal fun ZurvanClockAppearanceSettings() {
                 }
             }
         }
-        if (current.frame == ZurvanAnalogFrame.ANCIENT) {
-        Text("سبک شمارگان")
-        ZurvanNumeralStyle.entries.forEach { style ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = style == current.numeral, onClick = { save(current.copy(numeral = style)) })
-                Text(style.title)
-            }
-        }
-        }
+        Text("شمارگان هر قاب بخشی از تصویر اصلی آن است.", style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -127,7 +119,7 @@ fun ZurvanCalendarClock(modifier: Modifier = Modifier) {
 private fun AnalogClockFace(frame: ZurvanAnalogFrame, numeralStyle: ZurvanNumeralStyle, now: LocalTime, modifier: Modifier) {
     val context = LocalContext.current
     val filename = when (frame) {
-        ZurvanAnalogFrame.ANCIENT -> "zurvan-clock-face.png"
+        ZurvanAnalogFrame.ANCIENT -> "zurvan-ancient.png"
         ZurvanAnalogFrame.TURQUOISE -> "persian-turquoise.png"
         ZurvanAnalogFrame.SIMIN -> "simin.png"
         ZurvanAnalogFrame.SEPEHR -> "sepehr.png"
@@ -160,7 +152,7 @@ private fun AnalogClockFace(frame: ZurvanAnalogFrame, numeralStyle: ZurvanNumera
                     }
                 }
             }
-            if (frame == ZurvanAnalogFrame.ANCIENT || bitmap == null) {
+            if (bitmap == null) {
                 val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                     color = foreground.toArgb()
                     textSize = size.minDimension * if (numeralStyle == ZurvanNumeralStyle.ROMAN) .053f else .066f
