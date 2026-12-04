@@ -1131,64 +1131,7 @@ public sealed partial class MainWindow
         contents.Children.Add(occasionFilters);
         AddSettingsSeparator(contents);
 
-        var calendarList = new ListView
-        {
-            CanReorderItems = true, AllowDrop = true, CanDragItems = true,
-            SelectionMode = ListViewSelectionMode.None,
-            HorizontalAlignment = HorizontalAlignment.Stretch
-        };
-        var visibility = new Dictionary<string, bool>();
-        var initialOrder = GetCalendarOrderKeys();
-        visibility[initialOrder[0]] = true;
-        visibility[initialOrder[1]] = _settings.ShowSecondaryCalendar;
-        visibility[initialOrder[2]] = _settings.ShowTertiaryCalendar;
-        var items = new System.Collections.ObjectModel.ObservableCollection<string>(initialOrder);
-        calendarList.ItemsSource = items;
-        var controls = new StackPanel { Spacing = 6 };
-        void RefreshCalendarVisibility()
-        {
-            controls.Children.Clear();
-            for (var i = 0; i < items.Count; i++)
-            {
-                var key = items[i];
-                var primary = i == 0;
-                var toggle = new ToggleSwitch
-                {
-                    Header = CalendarDisplayName(key) + (primary ? " (اصلی)" : ""),
-                    IsOn = primary || visibility[key], IsEnabled = !primary
-                };
-                toggle.Toggled += (_, _) =>
-                {
-                    visibility[key] = toggle.IsOn;
-                    _settings.ShowSecondaryCalendar = visibility[items[1]];
-                    _settings.ShowTertiaryCalendar = visibility[items[2]];
-                    _settingsService.Save(_settings);
-                    BuildCalendar();
-                    ApplySelectedDateCalendarOrder();
-                };
-                controls.Children.Add(toggle);
-            }
-        }
-        calendarList.DragItemsCompleted += (_, _) =>
-        {
-            if (items.Count != 3) return;
-            visibility[items[0]] = true;
-            _settings.ShowSecondaryCalendar = visibility[items[1]];
-            _settings.ShowTertiaryCalendar = visibility[items[2]];
-            SaveCalendarOrder(items.ToList());
-            RefreshCalendarVisibility();
-            BuildCalendar();
-            ApplySelectedDateCalendarOrder();
-        };
-        calendarList.ItemTemplate = null;
-        calendarList.ContainerContentChanging += (_, args) =>
-        {
-            if (!args.InRecycleQueue && args.Item is string key)
-                args.ItemContainer.Content = "☰  " + CalendarDisplayName(key);
-        };
-        contents.Children.Add(calendarList);
-        contents.Children.Add(controls);
-        RefreshCalendarVisibility();
+        contents.Children.Add(CreateCalendarOrderEditor(out _, out _, true));
         contents.Children.Add(new TextBlock
         {
             Text = "تقویم اصلی همیشه فعال است. غیرفعال‌کردن تقویم فرعی فقط بر نمایش اثر دارد، نه مناسبت‌ها و تاریخ‌های ذخیره‌شده.",
@@ -1197,6 +1140,77 @@ public sealed partial class MainWindow
         });
 
         _settingsContent!.Children.Add(SettingsCard(contents));
+    }
+
+    // Shared by the settings screen and quick calendar dialog. Display strings
+    // are the actual items, not recycled container overrides.
+    private FrameworkElement CreateCalendarOrderEditor(out Func<IReadOnlyList<string>> readOrder,
+        out Func<string, bool> readVisibility, bool live)
+    {
+        var initial = GetCalendarOrderKeys();
+        var names = initial.ToDictionary(x => "☰  " + CalendarDisplayName(x), x => x);
+        var enabled = new Dictionary<string, bool>
+        {
+            [initial[0]] = true, [initial[1]] = _settings.ShowSecondaryCalendar,
+            [initial[2]] = _settings.ShowTertiaryCalendar
+        };
+        var rows = new System.Collections.ObjectModel.ObservableCollection<string>(
+            initial.Select(x => "☰  " + CalendarDisplayName(x)));
+        var list = new ListView
+        {
+            ItemsSource = rows, CanReorderItems = true, AllowDrop = true, CanDragItems = true,
+            SelectionMode = ListViewSelectionMode.None, HorizontalAlignment = HorizontalAlignment.Stretch,
+            MaxHeight = 180
+        };
+        var root = new StackPanel { Spacing = 8 };
+        var controls = new StackPanel { Spacing = 5 };
+        IReadOnlyList<string> Order() => rows.Select(x => names[x]).ToArray();
+        bool Visible(string key) => enabled[key];
+        readOrder = Order;
+        readVisibility = Visible;
+        void Commit()
+        {
+            var order = Order();
+            _settings.ShowSecondaryCalendar = enabled[order[1]];
+            _settings.ShowTertiaryCalendar = enabled[order[2]];
+            SaveCalendarOrder(order);
+            BuildCalendar();
+            ApplySelectedDateCalendarOrder();
+        }
+        void Rebuild()
+        {
+            controls.Children.Clear();
+            var order = Order();
+            enabled[order[0]] = true;
+            for (var i = 0; i < order.Count; i++)
+            {
+                var key = order[i];
+                var primary = i == 0;
+                var toggle = new ToggleSwitch
+                {
+                    Header = CalendarDisplayName(key) + (primary ? " (اصلی)" : ""),
+                    IsOn = enabled[key], IsEnabled = !primary
+                };
+                toggle.Toggled += (_, _) =>
+                {
+                    if (primary) return;
+                    enabled[key] = toggle.IsOn;
+                    if (live) Commit();
+                };
+                controls.Children.Add(toggle);
+            }
+        }
+        list.DragItemsCompleted += (_, _) =>
+        {
+            if (rows.Count != 3) return;
+            Rebuild();
+            if (live) Commit();
+        };
+        root.Children.Add(new TextBlock { Text = "برای تعیین ترتیب، تقویم‌ها را بکشید و رها کنید.", TextWrapping = TextWrapping.Wrap });
+        root.Children.Add(list);
+        root.Children.Add(controls);
+        Rebuild();
+        return root;
     }
 
     private async Task SyncOccasionsFromSettingsAsync()
