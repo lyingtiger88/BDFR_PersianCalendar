@@ -12,6 +12,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -3229,78 +3231,57 @@ private fun SettingsScreen(
                 title =
                     "ترتیب نمایش تقویم‌ها"
             ) {
-                preferences
-                    .calendarOrder
-                    .forEachIndexed {
-                            index,
-                            value ->
-                        Button(
-                            onClick = {
-                                val order =
-                                    preferences
-                                        .calendarOrder
-                                        .toMutableList()
-
-                                val next =
-                                    CalendarPriority
-                                        .entries[
-                                        (
-                                            value.ordinal +
-                                                1
-                                            ) %
-                                            CalendarPriority
-                                                .entries
-                                                .size
-                                    ]
-
-                                val duplicate =
-                                    order.indexOf(
-                                        next
-                                    )
-
-                                if (
-                                    duplicate >= 0 &&
-                                    duplicate != index
-                                ) {
-                                    val old =
-                                        order[index]
-                                    order[index] =
-                                        next
-                                    order[duplicate] =
-                                        old
-                                } else {
-                                    order[index] =
-                                        next
-                                }
-
-                                viewModel
-                                    .setCalendarOrder(
-                                        order
-                                    )
-                            },
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
+                val order = preferences.calendarOrder
+                val latestOrder by rememberUpdatedState(order)
+                order.forEachIndexed { index, calendar ->
+                    key(calendar) {
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                when (index) {
-                                    0 ->
-                                        "تقویم اول (اصلی): "
-                                    1 ->
-                                        "تقویم دوم: "
-                                    else ->
-                                        "تقویم سوم: "
-                                } +
-                                    value.label
+                            var displacement by remember { mutableFloatStateOf(0f) }
+                            var rowHeight by remember { mutableIntStateOf(1) }
+                            Box(
+                                Modifier.width(48.dp).height(64.dp)
+                                    .onSizeChanged { rowHeight = it.height.coerceAtLeast(1) }
+                                    .pointerInput(calendar) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = { displacement = 0f },
+                                            onDragCancel = { displacement = 0f },
+                                            onDragEnd = {
+                                                val current = latestOrder.toMutableList()
+                                                val from = current.indexOf(calendar)
+                                                if (from >= 0) {
+                                                    val shift = kotlin.math.round(displacement / rowHeight).toInt()
+                                                    val to = (from + shift).coerceIn(0, current.lastIndex)
+                                                    if (from != to) {
+                                                        current.removeAt(from)
+                                                        current.add(to, calendar)
+                                                        viewModel.setCalendarOrder(current)
+                                                    }
+                                                }
+                                                displacement = 0f
+                                            }
+                                        ) { change, amount ->
+                                            change.consume()
+                                            displacement += amount.y
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) { Text("☰", fontSize = 24.sp) }
+                            Column(Modifier.weight(1f)) {
+                                Text(calendar.label)
+                                Text(if (index == 0) "تقویم اصلی" else "تقویم فرعی", style = MaterialTheme.typography.labelSmall)
+                            }
+                            Switch(
+                                checked = when (index) { 0 -> true; 1 -> preferences.showSecondaryCalendar; else -> preferences.showTertiaryCalendar },
+                                enabled = index != 0,
+                                onCheckedChange = { viewModel.setCalendarVisibility(index, it) }
                             )
                         }
                     }
-                listOf(
-                    Triple(1, "نمایش تقویم دوم", preferences.showSecondaryCalendar),
-                    Triple(2, "نمایش تقویم سوم", preferences.showTertiaryCalendar)
-                ).forEach { (slot, title, enabled) ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(title, Modifier.weight(1f))
+                }
+                Text(title, Modifier.weight(1f))
                         Switch(
                             checked = enabled,
                             onCheckedChange = { viewModel.setCalendarVisibility(slot, it) }
