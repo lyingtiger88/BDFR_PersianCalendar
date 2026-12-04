@@ -5827,8 +5827,20 @@ public sealed partial class MainWindow : Window
         CrashDiagnostics.Record("CALENDAR_RENDER_END", "year=" + _year + " month=" + _month);
     }
 
+    private bool IsCalendarOccasionVisible(Occasion occasion)
+        => _pictureService.ResolveOccasionCalendar(occasion) switch
+        {
+            CalendarSystemKind.Persian => _settings.ShowPersianOccasions,
+            CalendarSystemKind.Hijri => _settings.ShowHijriOccasions,
+            CalendarSystemKind.Gregorian => _settings.ShowGregorianOccasions,
+            _ => true
+        };
+
+    private int _occasionRenderGeneration;
+
     private async Task LoadCalendarCellOccasionsAsync(int year, int month)
     {
+        var generation = ++_occasionRenderGeneration;
         try
         {
             var days = PersianDate.DaysInMonth(year, month);
@@ -5838,13 +5850,14 @@ public sealed partial class MainWindow : Window
                 var date = new PersianDate(year, month, day);
                 var snapshot = await _repository.GetDayAsync(date);
 
-                if (year != _year || month != _month ||
+                if (generation != _occasionRenderGeneration || year != _year || month != _month ||
                     !_calendarOccasionPanels.TryGetValue(date, out var panel))
                     return;
 
                 panel.Children.Clear();
 
-                var visible = snapshot.Occasions
+                var filteredOccasions = snapshot.Occasions.Where(IsCalendarOccasionVisible).ToArray();
+                var visible = filteredOccasions
                     .OrderByDescending(x => x.IsHoliday)
                     .ThenBy(x => x.Source == "personal" ? 0 : 1)
                     .ThenBy(x => x.Title)
@@ -5878,6 +5891,7 @@ public sealed partial class MainWindow : Window
                         var pictureSource = await PictureService.LoadImageAsync(
                             picturePath,
                             decodePixelWidth: 64);
+                        if (generation != _occasionRenderGeneration || year != _year || month != _month) return;
 
                         if (pictureSource is not null)
                         {
@@ -5939,11 +5953,11 @@ public sealed partial class MainWindow : Window
                     });
                 }
 
-                if (snapshot.Occasions.Count > visible.Length)
+                if (filteredOccasions.Length > visible.Length)
                 {
                     panel.Children.Add(new TextBlock
                     {
-                        Text = $"+{ToPersianDigits((snapshot.Occasions.Count - visible.Length).ToString())}",
+                        Text = $"+{ToPersianDigits((filteredOccasions.Length - visible.Length).ToString())}",
                         FontSize = 10,
                         Opacity = 0.55,
                         HorizontalAlignment = HorizontalAlignment.Center
