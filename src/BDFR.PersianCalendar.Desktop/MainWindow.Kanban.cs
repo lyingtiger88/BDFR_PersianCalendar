@@ -1219,6 +1219,40 @@ public sealed partial class MainWindow
             StatusText.Text = "سررسید باید با فرمت YYYY-MM-DD وارد شود.";
             return;
         }
+        List<(string Key, string Type, string Value)> parsedCustomFields;
+        try
+        {
+            var parsedCustomFields = custom.Text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(line => line.Split('=', 2))
+                .Where(parts => parts.Length == 2 && !string.IsNullOrWhiteSpace(parts[0]))
+                .Take(30).Select(parts =>
+                {
+                    var definition = parts[0].Split('|', 2);
+                    var key = definition[0].Trim();
+                    var type = definition.Length == 2 ? definition[1].Trim().ToLowerInvariant() : "text";
+                    var value = parts[1].Trim();
+                    if (key.Length == 0 || key.Length > 60 || value.Length > 300 ||
+                        !new[] { "text", "number", "date", "boolean" }.Contains(type))
+                        throw new InvalidOperationException("تعریف فیلد سفارشی معتبر نیست.");
+                    if (type == "number" && !decimal.TryParse(value,
+                        System.Globalization.NumberStyles.Number,
+                        System.Globalization.CultureInfo.InvariantCulture, out _))
+                        throw new InvalidOperationException("مقدار فیلد عددی معتبر نیست: " + key);
+                    if (type == "date" && !DateOnly.TryParseExact(value, "yyyy-MM-dd",
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.None, out _))
+                        throw new InvalidOperationException("تاریخ فیلد باید YYYY-MM-DD باشد: " + key);
+                    if (type == "boolean" && value.ToLowerInvariant() is not ("true" or "false" or "1" or "0"))
+                        throw new InvalidOperationException("مقدار فیلد بله/خیر باید true یا false باشد: " + key);
+                    return (Key: key, Type: type, Value: value);
+                }).GroupBy(x => x.Key).Select(x => x.Last()).ToList();
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "فیلد سفارشی معتبر نیست: " + ex.Message;
+            return;
+        }
+
         card.Title = title.Text.Trim();
         card.Description = description.Text;
         card.Labels = string.Join(", ", labels.Text.Split(',', '،')
@@ -1236,30 +1270,6 @@ public sealed partial class MainWindow
             coverPicker.SelectedIndex < coverIds.Count ? coverIds[coverPicker.SelectedIndex] : "";
         card.Priority = priority.SelectedIndex switch { 0 => "low", 2 => "high", 3 => "urgent", _ => "normal" };
         card.CardType = cardType.SelectedIndex switch { 1 => "story", 2 => "project", _ => "task" };
-        var parsedCustomFields = custom.Text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(line => line.Split('=', 2))
-            .Where(parts => parts.Length == 2 && !string.IsNullOrWhiteSpace(parts[0]))
-            .Take(30).Select(parts =>
-            {
-                var definition = parts[0].Split('|', 2);
-                var key = definition[0].Trim();
-                var type = definition.Length == 2 ? definition[1].Trim().ToLowerInvariant() : "text";
-                var value = parts[1].Trim();
-                if (key.Length == 0 || key.Length > 60 || value.Length > 300 ||
-                    !new[] { "text", "number", "date", "boolean" }.Contains(type))
-                    throw new InvalidOperationException("تعریف فیلد سفارشی معتبر نیست.");
-                if (type == "number" && !decimal.TryParse(value,
-                    System.Globalization.NumberStyles.Number,
-                    System.Globalization.CultureInfo.InvariantCulture, out _))
-                    throw new InvalidOperationException("مقدار فیلد عددی معتبر نیست: " + key);
-                if (type == "date" && !DateOnly.TryParseExact(value, "yyyy-MM-dd",
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.None, out _))
-                    throw new InvalidOperationException("تاریخ فیلد باید YYYY-MM-DD باشد: " + key);
-                if (type == "boolean" && value.ToLowerInvariant() is not ("true" or "false" or "1" or "0"))
-                    throw new InvalidOperationException("مقدار فیلد بله/خیر باید true یا false باشد: " + key);
-                return (Key: key, Type: type, Value: value);
-            }).GroupBy(x => x.Key).Select(x => x.Last()).ToList();
         card.CustomFields = parsedCustomFields.ToDictionary(x => x.Key, x => x.Value);
         card.CustomFieldTypes = parsedCustomFields.ToDictionary(x => x.Key, x => x.Type);
         card.Archived = archive.IsChecked == true;
