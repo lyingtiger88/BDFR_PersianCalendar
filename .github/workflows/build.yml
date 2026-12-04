@@ -144,6 +144,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Guard Kanban card and lane drag/drop
+        shell: pwsh
+        run: ./tools/tests/check-kanban-drag-drop.ps1
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -302,6 +306,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Guard Kanban drag/drop behavior
+        shell: pwsh
+        run: ./tools/tests/check-kanban-drag-drop.ps1
 
       - name: Guard local wallpaper gallery grid layout
         shell: pwsh
