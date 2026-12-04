@@ -98,7 +98,12 @@ internal class ZurvanXpClient(context: Context) {
 
     suspend fun refreshEntitlement(): Boolean = withContext(Dispatchers.IO) {
         val response = licenseStatus()
-        val granted = response?.optBoolean("can_write", false) == true
+        if (response?.optString("mode") == "trial") {
+            val expiry = runCatching { java.time.Instant.parse(response.optString("expires_at")).toEpochMilli() }.getOrNull()
+            if (expiry != null) ZurvanTrialPolicy.retainServerExpiry(storageContext, expiry)
+        }
+        val granted = response?.optBoolean("can_write", false) == true &&
+            (response.optString("mode") != "trial" || ZurvanTrialPolicy.evaluate(storageContext).trialActive)
         ZurvanAccountEntitlement.canWrite = granted
         ZurvanAccountEntitlement.mode = response?.optString("mode") ?: "read_only"
         granted
