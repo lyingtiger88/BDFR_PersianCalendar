@@ -240,6 +240,14 @@ class AndroidLocalRepository(
         )
     }
 
+    fun setCalendarVisibility(slot: Int, enabled: Boolean) {
+        if (slot !in 1..2) return
+        saveUiPreferences(
+            if (slot == 1) _uiPreferences.value.copy(showSecondaryCalendar = enabled)
+            else _uiPreferences.value.copy(showTertiaryCalendar = enabled)
+        )
+    }
+
     fun setCornerRadius(value: Float) {
         saveUiPreferences(
             _uiPreferences.value.copy(
@@ -1365,6 +1373,8 @@ class AndroidLocalRepository(
                 KEY_RAIL_SIDE,
                 value.railSide
             )
+            .putBoolean("calendar_show_secondary", value.showSecondaryCalendar)
+            .putBoolean("calendar_show_tertiary", value.showTertiaryCalendar)
             .putBoolean(KEY_DAY_MEDIA_ENABLED, value.dayMediaEnabled)
             .apply()
     }
@@ -1397,6 +1407,8 @@ class AndroidLocalRepository(
                 KEY_RAIL_SIDE,
                 "left"
             ) ?: "left",
+            showSecondaryCalendar = preferences.getBoolean("calendar_show_secondary", true),
+            showTertiaryCalendar = preferences.getBoolean("calendar_show_tertiary", true),
             dayMediaEnabled = preferences.getBoolean(KEY_DAY_MEDIA_ENABLED, false)
         )
     }
