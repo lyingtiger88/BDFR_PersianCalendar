@@ -22,7 +22,7 @@ internal data class ZCard(
     val attachments: List<ZAttachment> = emptyList(), val activity: List<ZActivity> = emptyList(),
     val customFields: Map<String, String> = emptyMap(), val cardType: String = "task",
     val start: String = "", val coverAttachmentId: String = "", val cardColor: String = "",
-    val completedAt: String = ""
+    val completedAt: String = "", val customFieldTypes: Map<String, String> = emptyMap()
 )
 
 internal class ZurvanKanbanStore(context: Context) {
@@ -94,7 +94,10 @@ internal class ZurvanKanbanStore(context: Context) {
                     fields.keys().asSequence().associateWith { key -> fields.optString(key) }
                 } ?: emptyMap(),
                 o.optString("cardType", "task"), o.optString("start"),
-                o.optString("coverAttachmentId"), o.optString("cardColor"), o.optString("completedAt"))
+                o.optString("coverAttachmentId"), o.optString("cardColor"), o.optString("completedAt"),
+                o.optJSONObject("customFieldTypes")?.let { fields ->
+                    fields.keys().asSequence().associateWith { key -> fields.optString(key, "text") }
+                } ?: emptyMap())
         } }
         require(newBoards.map { it.id }.distinct().size == newBoards.size) { "شناسه پروژه تکراری است." }
         require(newLanes.map { it.id }.distinct().size == newLanes.size) { "شناسه ستون تکراری است." }
@@ -106,6 +109,9 @@ internal class ZurvanKanbanStore(context: Context) {
         require(newCards.all { it.priority in validPriority }) { "اولویت نامعتبر است." }
         require(newCards.all { it.cardType in setOf("task", "story", "project") }) { "نوع کارت معتبر نیست." }
         require(newCards.all { it.cardColor.isBlank() || it.cardColor.matches(Regex("#[0-9A-Fa-f]{8}")) }) { "رنگ کارت معتبر نیست." }
+        require(newCards.all { card -> card.customFieldTypes.all { (key, type) ->
+            key in card.customFields && type in setOf("text", "number", "date", "boolean")
+        } }) { "نوع فیلد سفارشی نامعتبر است." }
         boards = newBoards
         lanes = newLanes
         cards = newCards
@@ -167,6 +173,7 @@ internal class ZurvanKanbanStore(context: Context) {
                 .put("activity", JSONArray().apply { card.activity.forEach {
                     put(JSONObject().put("at", it.at).put("action", it.action).put("detail", it.detail)) } })
                 .put("customFields", JSONObject().apply { card.customFields.forEach { (key, value) -> put(key, value) } })
+                .put("customFieldTypes", JSONObject().apply { card.customFieldTypes.forEach { (key, value) -> put(key, value) } })
                 .put("cardType", card.cardType).put("start", card.start)
                 .put("coverAttachmentId", card.coverAttachmentId).put("cardColor", card.cardColor)
                 .put("completedAt", card.completedAt))
