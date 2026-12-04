@@ -3,6 +3,7 @@ package com.bdfr.zurvan
 import android.content.Context
 import android.provider.Settings
 import java.util.concurrent.TimeUnit
+import java.security.MessageDigest
 
 internal object ZurvanTrialPolicy {
     private const val PREFS = "zurvan_license_policy"
@@ -19,6 +20,14 @@ internal object ZurvanTrialPolicy {
         val daysRemaining: Int,
         val expiresAtMillis: Long
     )
+
+    fun fingerprint(context: Context): String {
+        val id = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
+            ?.takeIf { it.isNotBlank() } ?: error("Device identity unavailable")
+        return MessageDigest.getInstance("SHA-256")
+            .digest("zurvan-trial-v1|android|$id".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
 
     @Synchronized
     fun evaluate(context: Context): Entitlement {
@@ -43,7 +52,7 @@ internal object ZurvanTrialPolicy {
         if (rollbackDetected) editor.putBoolean(CLOCK_ROLLBACK, true)
         editor.commit()
         val expiry = minOf(started + TimeUnit.DAYS.toMillis(TRIAL_DAYS), prefs.getLong("server_trial_expiry", Long.MAX_VALUE))
-        val trialActive = !rollbackDetected && now < expiry
+        val trialActive = prefs.contains("server_trial_expiry") && !rollbackDetected && now < expiry
         val activation = app.getSharedPreferences("zurvan_license", Context.MODE_PRIVATE)
             .getString("activation_code", null)
         val paid = activation != null && ZurvanActivation.validate(app, activation)
@@ -63,5 +72,9 @@ internal object ZurvanTrialPolicy {
             minOf(expiresAt, prefs.getLong("server_trial_expiry", Long.MAX_VALUE))).commit()
     }
 
-    fun canWrite(context: Context): Boolean = evaluate(context).canWrite || ZurvanAccountEntitlement.canWrite
+    fun canWrite(context: Context): Boolean {
+        val local = evaluate(context)
+        return local.canWrite || (ZurvanAccountEntitlement.canWrite &&
+            (ZurvanAccountEntitlement.mode != "trial" || local.trialActive))
+    }
 }
