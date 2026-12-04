@@ -165,7 +165,7 @@ public sealed class SqliteCalendarRepository(string databasePath) : ICalendarRep
                     date,
                     reader.GetString(1),
                     false,
-                    "personal"));
+                    "personal", CalendarSystem: calendarSystem));
             }
         }
 
