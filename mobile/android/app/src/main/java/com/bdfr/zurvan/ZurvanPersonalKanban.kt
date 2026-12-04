@@ -447,7 +447,40 @@ private fun PersonalKanbanCard(store: ZurvanKanbanStore, card: ZCard, lanes: Lis
                 color = if (card.priority == "urgent") MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.primary
             )
-            Text(card.title, fontWeight = FontWeight.Medium)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                IconButton(
+                    modifier = Modifier.size(40.dp),
+                    onClick = {
+                        val now = if (card.completedAt.isBlank()) java.time.Instant.now().toString() else ""
+                        store.updateCard(card.copy(completedAt = now))
+                    }
+                ) {
+                    Icon(
+                        if (card.completedAt.isBlank()) Icons.Outlined.RadioButtonUnchecked
+                        else Icons.Outlined.CheckCircle,
+                        contentDescription = if (card.completedAt.isBlank()) "تکمیل وظیفه" else "بازگشت به انجام‌نشده",
+                        tint = if (card.completedAt.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.primary
+                    )
+                }
+                Text(
+                    card.title,
+                    modifier = Modifier.weight(1f),
+                    fontWeight = FontWeight.Medium,
+                    color = if (card.completedAt.isBlank()) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                IconButton(
+                    modifier = Modifier.size(40.dp),
+                    onClick = { open = true }
+                ) {
+                    Icon(Icons.Outlined.Edit, contentDescription = "ویرایش کارت")
+                }
+            }
             if (card.description.isNotBlank())
                 Text(card.description, maxLines = 3, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall,
