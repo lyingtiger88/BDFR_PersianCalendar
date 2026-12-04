@@ -26,6 +26,11 @@ public sealed class WallpaperProviderService
     private const string ApiRoot = "https://wallhaven.cc/api/v1/";
     private const long MaxDownloadBytes = 40L * 1024 * 1024;
     private static readonly HttpClient Client = CreateClient();
+    // A fresh on-device reachability probe guides the next automatic search.
+    // Immutable publication keeps the UI probe independent of the search task.
+    private IReadOnlyDictionary<string, bool>? _latestReachability;
+    private DateTimeOffset _lastReachabilityProbeUtc;
+
 
     public string GalleryRoot { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -60,8 +65,11 @@ public sealed class WallpaperProviderService
         }
         var names = new[] { "wallhaven", "openverse", "wikimedia" };
         var results = await Task.WhenAll(names.Select(CheckAsync));
-        return names.Zip(results, (name, success) => new { name, success })
+        var availability = names.Zip(results, (name, success) => new { name, success })
             .ToDictionary(item => item.name, item => item.success);
+        _latestReachability = availability;
+        _lastReachabilityProbeUtc = DateTimeOffset.UtcNow;
+        return availability;
     }
 
     public async Task<WallpaperSearchResult> SearchPageAsync(
@@ -83,7 +91,16 @@ public sealed class WallpaperProviderService
         {
             // Probe by performing the actual search. Successful HTTP with zero
             // matching images is not considered a usable result for auto mode.
-            foreach (var candidate in new[] { "wallhaven", "openverse", "wikimedia" })
+            var candidates = new[] { "wallhaven", "openverse", "wikimedia" };
+            var lastProbe = _latestReachability;
+            if (lastProbe is not null &&
+                DateTimeOffset.UtcNow - _lastReachabilityProbeUtc < TimeSpan.FromMinutes(2))
+            {
+                // Available sources first; retain stable default order for ties.
+                candidates = candidates.OrderByDescending(name =>
+                    lastProbe.TryGetValue(name, out var reachable) && reachable).ToArray();
+            }
+            foreach (var candidate in candidates)
             {
                 try
                 {
