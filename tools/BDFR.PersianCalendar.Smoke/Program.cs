@@ -679,8 +679,8 @@ if (SyncMergePolicy.Decide(concurrentLocal, concurrentIncoming) !=
 
 var incomingDelete = concurrentIncoming with { Mutation = SyncMutationKind.Delete };
 if (SyncMergePolicy.Decide(concurrentLocal, incomingDelete) !=
-    SyncConflictResolution.CreateConflictCopy)
-    throw new Exception("Companion equal-revision conflict policy must preserve divergent delete/edit.");
+    SyncConflictResolution.ApplyIncoming)
+    throw new Exception("Companion equal-revision delete must win over upsert.");
 
 if (SyncMergePolicy.Decide(concurrentLocal, concurrentLocal with
     { EnvelopeId = "env-same", ContentHash = "local-content" }) !=
