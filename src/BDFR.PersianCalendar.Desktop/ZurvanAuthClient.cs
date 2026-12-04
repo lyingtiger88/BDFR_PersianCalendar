@@ -182,12 +182,36 @@ internal sealed class ZurvanAuthClient
     internal async Task<JsonDocument> ReadXpProgressAsync()
         => await LicenseFunctionAsync("zurvan-user-progress", new { action = "status" });
 
+    internal static string TrialFingerprint()
+    {
+        var machine = Microsoft.Win32.Registry.GetValue(
+            @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Cryptography", "MachineGuid", null) as string;
+        if (string.IsNullOrWhiteSpace(machine))
+            throw new InvalidOperationException("Device identity unavailable.");
+        var bytes = System.Text.Encoding.UTF8.GetBytes("zurvan-trial-v1|windows|" + machine.Trim().ToLowerInvariant());
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+    }
+
+    internal async Task<LicenseStatus> ReadDeviceTrialAsync()
+    {
+        using var document = await RequestAsync("/functions/v1/zurvan-device-trial-clock",
+            new { key_fingerprint = TrialFingerprint() });
+        var root = document.RootElement;
+        var expires = root.GetProperty("expires_at").GetString();
+        var allowed = root.GetProperty("can_write").GetBoolean();
+        return new LicenseStatus("device", "device", 0, allowed, false,
+            allowed ? "trial" : "read_only", expires, root.GetProperty("days_remaining").GetInt32());
+    }
+
     internal async Task<JsonDocument> StartTrialAsync()
-        => await LicenseFunctionAsync("zurvan-license-start-trial", new { });
+    {
+        await ReadDeviceTrialAsync();
+        return await LicenseFunctionAsync("zurvan-license-start-trial", new { key_fingerprint = TrialFingerprint() });
+    }
 
     internal async Task<LicenseStatus> ReadLicenseStatusAsync()
     {
-        using var document = await LicenseFunctionAsync("zurvan-license-status", new { });
+        using var document = await LicenseFunctionAsync("zurvan-license-status", new { key_fingerprint = TrialFingerprint() });
         var root = document.RootElement;
         string ReadString(string key, string fallback = "") =>
             root.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String
