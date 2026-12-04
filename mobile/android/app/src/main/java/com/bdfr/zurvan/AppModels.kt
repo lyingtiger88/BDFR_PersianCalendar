@@ -60,6 +60,8 @@ data class AndroidUiPreferences(
     val cornerRadius: Float = 18f,
     val railSide: String = "left",
     val hijriDayOffset: Int = 0,
+    val showSecondaryCalendar: Boolean = true,
+    val showTertiaryCalendar: Boolean = true,
     val dayMediaEnabled: Boolean = false
 )
 
