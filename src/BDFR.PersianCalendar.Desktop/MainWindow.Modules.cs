@@ -988,50 +988,10 @@ public sealed partial class MainWindow
                 AddModuleControl(add, SpecialHourBox);
                 AddModuleControl(add, SpecialMinuteBox);
                 AddModuleControl(add, SpecialReminderDaysBox);
+                AddModuleControl(add, SpecialRingColorBox);
                 var save = MakeButton("ثبت مناسبت شخصی سالانه");
                 save.Click += AddSpecialOccasion_Click;
                 add.Children.Add(save);
-
-                ComboBox RingColorPicker(string id)
-                {
-                    var picker = new ComboBox { Header = "رنگ حلقه", MinWidth = 120 };
-                    var colors = new (string Key, string Title)[]
-                    {
-                        ("gold", "طلایی"), ("rainbow", "رنگین‌کمانی"),
-                        ("#FFE53935", "قرمز"), ("#FFEC4899", "صورتی"),
-                        ("#FF8B5CF6", "بنفش"), ("#FF2563EB", "آبی"),
-                        ("#FF06B6D4", "فیروزه‌ای"), ("#FF16A34A", "سبز"),
-                        ("#FFF97316", "نارنجی"), ("#FF64748B", "خاکستری")
-                    };
-                    foreach (var color in colors)
-                        picker.Items.Add(new ComboBoxItem { Content = color.Title, Tag = color.Key });
-                    var current = _settings.PersonalOccasionRingColors.TryGetValue(id, out var value) ? value : "gold";
-                    picker.SelectedIndex = Math.Max(0, Array.FindIndex(colors, x => x.Key == current));
-                    return picker;
-                }
-
-                Brush PersonalRing(string id)
-                {
-                    var color = _settings.PersonalOccasionRingColors.TryGetValue(id, out var value) ? value : "gold";
-                    if (color != "rainbow")
-                        return ThemeService.Brush(color == "gold" ? "#FFD6A63B" : color);
-                    var brush = new LinearGradientBrush
-                    {
-                        StartPoint = new Windows.Foundation.Point(0, 0),
-                        EndPoint = new Windows.Foundation.Point(1, 1)
-                    };
-                    var stops = new[] { "#FFE53935", "#FFF97316", "#FFFACC15", "#FF16A34A", "#FF2563EB", "#FF8B5CF6" };
-                    for (var i = 0; i < stops.Length; i++)
-                    {
-                        var rgb = Convert.ToUInt32(stops[i].Substring(1), 16);
-                        brush.GradientStops.Add(new GradientStop
-                        {
-                            Color = Windows.UI.Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb),
-                            Offset = (double)i / (stops.Length - 1)
-                        });
-                    }
-                    return brush;
-                }
 
                 async Task RenderOfficialMonths()
                 {
@@ -1184,26 +1144,14 @@ public sealed partial class MainWindow
                             };
                             Grid.SetColumn(personalMarker, 2);
                             personalRow.Children.Add(personalMarker);
-                            var personalCard = new Border
+                            var personalCard = ApplyPersonalOccasionRing(new Border
                             {
                                 BorderThickness = new Thickness(1.5),
-                                BorderBrush = PersonalRing(personalItem.Item.Id),
                                 Background = BrushWithAlpha("#FFFFD76A", 0x0C),
                                 CornerRadius = new CornerRadius(10),
                                 Padding = new Thickness(5),
                                 Child = personalRow
-                            };
-                            var picker = RingColorPicker(personalItem.Item.Id);
-                            personalRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                            Grid.SetColumn(picker, 3);
-                            personalRow.Children.Add(picker);
-                            picker.SelectionChanged += (_, _) =>
-                            {
-                                if (picker.SelectedItem is not ComboBoxItem choice || choice.Tag is not string color) return;
-                                _settings.PersonalOccasionRingColors[personalItem.Item.Id] = color;
-                                _settingsService.Save(_settings);
-                                personalCard.BorderBrush = PersonalRing(personalItem.Item.Id);
-                            };
+                            }, personalItem.Item.Id);
                             timeline.Add((personalItem.Date.Day, 1, personalCard));
                         }
 
@@ -1384,15 +1332,14 @@ public sealed partial class MainWindow
                         delete.Click += async (_, _) => await DeleteSpecialOccasionAsync(item);
                         actions.Children.Add(edit); actions.Children.Add(delete);
                         line.Children.Add(actions);
-                        personal.Children.Add(new Border
+                        personal.Children.Add(ApplyPersonalOccasionRing(new Border
                         {
                             BorderThickness = new Thickness(1.5),
-                            BorderBrush = PersonalRing(item.Id),
                             Background = BrushWithAlpha("#FFFFD76A", 0x0C),
                             CornerRadius = new CornerRadius(10),
                             Padding = new Thickness(10),
                             Child = line
-                        });
+                        }, item.Id));
                     }
                 }
 
