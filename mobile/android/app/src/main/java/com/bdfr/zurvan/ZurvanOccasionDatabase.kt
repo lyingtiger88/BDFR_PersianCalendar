@@ -57,6 +57,20 @@ object ZurvanOccasionDatabase {
             Result(version, entries.length())
         } finally { connection.disconnect() }
     }
+    private fun sourceCalendar(item: JSONObject): String {
+        val explicit = item.optString("sourceCalendar").lowercase()
+        if (explicit in setOf("persian", "hijri", "gregorian")) return explicit
+        val categories = item.optJSONArray("categories")
+        val tags = (0 until (categories?.length() ?: 0)).map { categories?.optString(it) }.toSet()
+        return when {
+            "nowruz" in tags -> "persian"
+            "religious" in tags && "national" !in tags && "international" !in tags -> "hijri"
+            "international" in tags && "religious" !in tags && "national" !in tags -> "gregorian"
+            "national" in tags && "religious" !in tags -> "persian"
+            else -> "unknown"
+        }
+    }
+
     fun current(context: Context): List<LocalOccasion>? {
         val raw = context.getSharedPreferences(prefs, Context.MODE_PRIVATE)
             .getString("catalog", null) ?: return null
@@ -69,9 +83,7 @@ object ZurvanOccasionDatabase {
                 LocalOccasion("database-${type.key}-${it.getInt("month")}-${it.getInt("day")}-$i",
                     it.getString("title"),type,it.getInt("month"),it.getInt("day"),0,0,
                     annual = false, targetPersianYear = it.optInt("year", 0).takeIf { y -> y > 0 },
-                    sourceCategory = if ((0 until (it.optJSONArray("categories")?.length() ?: 0))
-                        .any { index -> it.optJSONArray("categories")?.optString(index) == "religious" })
-                        "hijri" else "persian")
+                    sourceCategory = sourceCalendar(it))
             }
         }.getOrNull()
     }
