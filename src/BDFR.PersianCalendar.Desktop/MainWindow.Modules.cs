@@ -219,6 +219,26 @@ public sealed partial class MainWindow
         contentCategory.Items.Add(new ComboBoxItem { Content = "همه دسته‌ها", Tag = "all" });
         contentCategory.SelectedIndex = 0;
 
+        // Source selection is deliberately separate from Wallhaven's category filter.
+        // Auto prefers a usable source and falls back to public, keyless APIs.
+        var sourcePicker = new ComboBox
+        {
+            Header = "منبع کاغذدیواری",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            MinWidth = 150
+        };
+        sourcePicker.Items.Add(new ComboBoxItem { Content = "خودکار (پیشنهادی)", Tag = "auto" });
+        sourcePicker.Items.Add(new ComboBoxItem { Content = "Wallhaven", Tag = "wallhaven" });
+        sourcePicker.Items.Add(new ComboBoxItem { Content = "Openverse", Tag = "openverse" });
+        sourcePicker.Items.Add(new ComboBoxItem { Content = "Wikimedia Commons", Tag = "wikimedia" });
+        sourcePicker.SelectedIndex = 0;
+        var sourceAvailability = new TextBlock
+        {
+            Text = "در حال بررسی دسترسی به منابع…",
+            Foreground = ThemeService.Brush(_theme.SecondaryText),
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12
+        };
         var query = new TextBox { Header = "عبارت تکمیلی جست‌وجو (اختیاری)", PlaceholderText = "مثلاً forest, purple, cinematic", HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 180 };
         var resolution = new TextBlock
         {
@@ -249,6 +269,7 @@ public sealed partial class MainWindow
         var totalPages = 1;
         var loadingPage = false;
         var searchGeneration = 0;
+        string? autoSelectedProvider = null;
         var gallery = new Grid { ColumnSpacing = 8, RowSpacing = 8 };
         for (var column = 0; column < 4; column++)
             gallery.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -473,7 +494,7 @@ public sealed partial class MainWindow
             });
             cardBody.Children.Add(new TextBlock
             {
-                Text = $"{item.Width}×{item.Height} · {item.Category}",
+                Text = $"{item.Provider} · {item.Width}×{item.Height} · {item.Category}",
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 FontSize = 11,
                 TextAlignment = TextAlignment.Right,
@@ -494,6 +515,15 @@ public sealed partial class MainWindow
             }
             download.Click += async (_, _) => await DownloadItemAsync(item, false, download);
             apply.Click += async (_, _) => await DownloadItemAsync(item, true, apply);
+            if (!string.IsNullOrWhiteSpace(item.Attribution))
+                cardBody.Children.Add(new TextBlock
+                {
+                    Text = "منبع/مجوز: " + item.Attribution,
+                    FontSize = 10,
+                    TextWrapping = TextWrapping.Wrap,
+                    MaxLines = 2,
+                    Foreground = ThemeService.Brush("#FF37435C")
+                });
             cardBody.Children.Add(download);
             cardBody.Children.Add(apply);
             var card = new Border
@@ -527,8 +557,16 @@ public sealed partial class MainWindow
                 resultSummary.Text = reset
                     ? "در حال دریافت پیش‌نمایش‌های بندانگشتی..."
                     : $"در حال بارگذاری صفحه {nextPage}...";
+                var requestedProvider = (sourcePicker.SelectedItem as ComboBoxItem)?.Tag as string ?? "auto";
+                // An automatic search sticks to the first usable source while
+                // paginating. A fresh search re-evaluates accessibility.
+                var searchProvider = requestedProvider == "auto" && !reset && autoSelectedProvider is not null
+                    ? autoSelectedProvider : requestedProvider;
                 var result = await _wallpaperService.SearchPageAsync(
-                    currentQuery, currentCategory, screenWidth, screenHeight, nextPage);
+                    currentQuery, currentCategory, screenWidth, screenHeight, nextPage,
+                    provider: searchProvider);
+                if (requestedProvider == "auto" && reset)
+                    autoSelectedProvider = result.Source is "unavailable" ? null : result.Source;
                 if (generation != searchGeneration) return;
                 if (reset)
                 {
@@ -543,9 +581,16 @@ public sealed partial class MainWindow
                 }
                 currentPage = result.CurrentPage;
                 totalPages = Math.Max(result.TotalPages, currentPage);
+                var sourceName = result.Source switch
+                {
+                    "wallhaven" => "Wallhaven",
+                    "openverse" => "Openverse",
+                    "wikimedia" => "Wikimedia Commons",
+                    _ => "هیچ‌کدام از منابع"
+                };
                 resultSummary.Text = seenIds.Count == 0
-                    ? "نتیجه‌ای با وضوح کافی پیدا نشد. ژانر دیگری را انتخاب کنید."
-                    : $"{seenIds.Count} پیش‌نمایش بارگذاری شده · صفحه {currentPage} از {totalPages} · برای دیدن موارد بیشتر به پایین بروید.";
+                    ? "از منابع در دسترس تصویری با وضوح کافی پیدا نشد. منبع یا عبارت جست‌وجو را تغییر دهید."
+                    : $"{seenIds.Count} پیش‌نمایش از {sourceName} · صفحه {currentPage} از {totalPages} · برای دیدن موارد بیشتر به پایین بروید.";
                 if (seenIds.Count == 0)
                     resultSummary.Text += " می‌توانید حداقل وضوح را در تنظیمات نمایشگر تغییر دهید.";
             }
@@ -566,6 +611,7 @@ public sealed partial class MainWindow
             searchGeneration++;
             currentPage = 0;
             totalPages = 1;
+            autoSelectedProvider = null;
             var genreQuery = (genre.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
             var extraQuery = query.Text?.Trim() ?? "";
             currentQuery = string.Join(" ", new[] { genreQuery, extraQuery }.Where(x => !string.IsNullOrWhiteSpace(x)));
@@ -589,13 +635,38 @@ public sealed partial class MainWindow
         filters.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         filters.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         filters.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.15, GridUnitType.Star) });
+        filters.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.05, GridUnitType.Star) });
         Grid.SetColumn(genre, 0);
         Grid.SetColumn(contentCategory, 1);
         Grid.SetColumn(query, 2);
+        Grid.SetColumn(sourcePicker, 3);
         filters.Children.Add(genre);
         filters.Children.Add(contentCategory);
         filters.Children.Add(query);
+        filters.Children.Add(sourcePicker);
         searchPanel.Children.Add(filters);
+        searchPanel.Children.Add(sourceAvailability);
+        // Async availability probes never block rendering, and do not imply
+        // that every user can access the same sites.
+        sourceAvailability.Loaded += async (_, _) =>
+        {
+            if (sourceAvailability.Tag is not null) return;
+            sourceAvailability.Tag = "checking";
+            try
+            {
+                var reachable = await _wallpaperService.CheckSourceAccessAsync();
+                sourceAvailability.Text = string.Join("  ·  ", new[]
+                {
+                    "Wallhaven: " + (reachable["wallhaven"] ? "در دسترس" : "ناموفق"),
+                    "Openverse: " + (reachable["openverse"] ? "در دسترس" : "ناموفق"),
+                    "Wikimedia: " + (reachable["wikimedia"] ? "در دسترس" : "ناموفق")
+                }) + " · انتخاب خودکار هنگام جست‌وجو دوباره بررسی می‌شود.";
+            }
+            catch
+            {
+                sourceAvailability.Text = "بررسی دسترسی ناموفق بود؛ جست‌وجوی خودکار همچنان قابل استفاده است.";
+            }
+        };
         resolution.TextAlignment = TextAlignment.Right;
         searchPanel.Children.Add(resolution);
         searchPanel.Children.Add(searchButton);
