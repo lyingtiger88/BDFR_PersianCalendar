@@ -391,8 +391,24 @@ public sealed partial class MainWindow
         galleryLayout.Children.Add(galleryListScroll);
         var galleryCategoryPicker = new ComboBox { Header = "دسته‌بندی گالری", HorizontalAlignment = HorizontalAlignment.Stretch };
         galleryCategoryPicker.Items.Add(new ComboBoxItem { Content = "همه دسته‌ها", Tag = "" });
-        foreach (var name in _wallpaperService.GetGalleryCategories())
-            galleryCategoryPicker.Items.Add(new ComboBoxItem { Content = name, Tag = name });
+        // Use exactly the source site's content taxonomy, not tag-folder names.
+        foreach (var category in _wallpaperService.GetGalleryCategories())
+            galleryCategoryPicker.Items.Add(new ComboBoxItem
+            {
+                Content = category switch
+                {
+                    "general" => "عمومی (General)",
+                    "anime" => "انیمه (Anime)",
+                    "people" => "افراد (People)",
+                    _ => category
+                },
+                Tag = category
+            });
+        galleryCategoryPicker.Items.Add(new ComboBoxItem
+        {
+            Content = "تصاویر قدیمی بدون دسته‌بندی مشخص",
+            Tag = "legacy"
+        });
         galleryCategoryPicker.SelectedIndex = 0;
         var rebuildingGalleryCategories = false;
         var galleryRefresh = MakeButton("تازه‌سازی گالری");
@@ -607,15 +623,32 @@ public sealed partial class MainWindow
             rebuildingGalleryCategories = true;
             galleryCategoryPicker.Items.Clear();
             galleryCategoryPicker.Items.Add(new ComboBoxItem { Content = "همه دسته‌ها", Tag = "" });
-            foreach (var name in currentCategories)
-                galleryCategoryPicker.Items.Add(new ComboBoxItem { Content = name, Tag = name });
+            foreach (var category in currentCategories)
+                galleryCategoryPicker.Items.Add(new ComboBoxItem
+                {
+                    Content = category switch
+                    {
+                        "general" => "عمومی (General)",
+                        "anime" => "انیمه (Anime)",
+                        "people" => "افراد (People)",
+                        _ => category
+                    },
+                    Tag = category
+                });
+            galleryCategoryPicker.Items.Add(new ComboBoxItem
+            {
+                Content = "تصاویر قدیمی بدون دسته‌بندی مشخص",
+                Tag = "legacy"
+            });
             galleryCategoryPicker.SelectedItem = galleryCategoryPicker.Items.OfType<ComboBoxItem>()
                 .FirstOrDefault(x => string.Equals((string?)x.Tag, previousCategory, StringComparison.OrdinalIgnoreCase))
                 ?? galleryCategoryPicker.Items.OfType<ComboBoxItem>().First();
             rebuildingGalleryCategories = false;
             selectedCategory = (galleryCategoryPicker.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
             var files = _wallpaperService.GetGalleryFiles(selectedCategory);
-            gallerySummary.Text = $"{files.Count} تصویر در این دسته · مسیر: {_wallpaperService.GalleryRoot}";
+            gallerySummary.Text = $"{files.Count} تصویر · دسته: " +
+                (galleryCategoryPicker.SelectedItem as ComboBoxItem)?.Content +
+                $" · مسیر: {_wallpaperService.GalleryRoot}";
             if (files.Count == 0)
             {
                 gallery.Children.Add(new TextBlock { Text = "هنوز تصویری دانلود نشده است.", Opacity = 0.65 });
