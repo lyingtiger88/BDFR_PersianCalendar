@@ -36,7 +36,6 @@ internal static class WallpaperAlternateProviders
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return false; }
         catch (HttpRequestException) { return false; }
-        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested) { return false; }
     }
 
     internal static async Task<WallpaperSearchResult> SearchAsync(
