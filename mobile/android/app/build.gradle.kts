@@ -10,6 +10,8 @@ android {
 
     // Share zodiac vector catalog with the desktop build without duplicating assets.
     sourceSets.getByName("main").assets.srcDir("../../../picture/zodiac")
+    // Bundle the exact same original clock PNGs used by Windows.
+    sourceSets.getByName("main").assets.srcDir("../../../picture/clock")
 
     buildFeatures {
         compose = true
