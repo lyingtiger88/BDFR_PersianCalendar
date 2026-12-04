@@ -4,7 +4,7 @@ This pass is source-only. The user has not authorized a new build, package, devi
 
 ## Implemented in repository source
 
-- Android and Windows Kanban now store typed custom-field metadata (text, number, date, boolean) while treating legacy fields without type metadata as text.
+- Android and Windows Kanban now store typed custom-field metadata (text, number, date, boolean) while treating legacy fields without type metadata as text. Windows validates field definitions before applying them to the in-memory card.
 - Android and Windows Kanban now support multiple named checklist groups. Legacy single-checklist records are mapped to a default group when read.
 - Windows Kanban ZIP backup/restore includes metadata and private attachment bytes, validates manifest references and archive paths, stages imports before replacement, limits archive entries and file sizes, and bounds decompressed streams.
 - Android theme ZIP import has strict entry-count, path/name, size, duplicate, MIME and image-dimension checks.
