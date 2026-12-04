@@ -493,7 +493,9 @@ public sealed partial class MainWindow
             {
                 var progress = new Progress<(long Received, long? Total)>(value =>
                 {
-                    if (!receiving) return;
+                    if (!receiving || !galleryActive) return;
+                    try
+                    {
                     if (value.Total is long total && total > 0)
                     {
                         bar.IsIndeterminate = false;
@@ -504,6 +506,11 @@ public sealed partial class MainWindow
                     {
                         bar.IsIndeterminate = true;
                         label.Text = $"دانلود {value.Received / 1048576d:0.0} MB";
+                    }
+                    }
+                    catch (Exception ex)
+                    {
+                        StartupDiagnostics.Log("Wallpaper progress UI update failed: " + ex);
                     }
                 });
                 var path = await _wallpaperService.DownloadAsync(item, progress: progress);
@@ -538,19 +545,32 @@ public sealed partial class MainWindow
             {
                 receiving = false;
                 bar.IsIndeterminate = false;
-                label.Text = saved ? "ذخیره شد؛ اعمال ناموفق" : "دانلود ناموفق";
-                StatusText.Text = (saved ? "تصویر ذخیره شد؛ عملیات بعدی ناموفق بود: " : "دریافت تصویر انجام نشد: ") + ex.Message;
                 StartupDiagnostics.Log("Wallpaper download failed: " + ex);
+                if (galleryActive)
+                {
+                    try
+                    {
+                        label.Text = saved ? "ذخیره شد؛ اعمال ناموفق" : "دانلود ناموفق";
+                        StatusText.Text = (saved ? "تصویر ذخیره شد؛ عملیات بعدی ناموفق بود: " : "دریافت تصویر انجام نشد: ") + ex.Message;
+                    }
+                    catch (Exception uiEx) { StartupDiagnostics.Log("Wallpaper error UI update failed: " + uiEx); }
+                }
             }
             finally
             {
                 receiving = false;
-                await Task.Delay(900);
-                button.Content = saved ? (apply ? "اعمال دوباره" : "دانلود شد ✓") : originalContent;
-                button.Padding = originalPadding;
-                button.HorizontalContentAlignment = originalAlignment;
-                button.IsEnabled = true;
-                otherButton.IsEnabled = true;
+                if (galleryActive)
+                {
+                    try
+                    {
+                        button.Content = saved ? (apply ? "اعمال دوباره" : "دانلود شد ✓") : originalContent;
+                        button.Padding = originalPadding;
+                        button.HorizontalContentAlignment = originalAlignment;
+                        button.IsEnabled = true;
+                        otherButton.IsEnabled = true;
+                    }
+                    catch (Exception uiEx) { StartupDiagnostics.Log("Wallpaper button restore failed: " + uiEx); }
+                }
             }
         }
 
