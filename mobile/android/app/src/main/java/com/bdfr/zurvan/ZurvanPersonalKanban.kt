@@ -672,8 +672,11 @@ private fun KanbanCardDialog(store: ZurvanKanbanStore, card: ZCard, lanes: List<
     var priority by remember(card.id) { mutableStateOf(card.priority) }
     var cardType by remember(card.id) { mutableStateOf(card.cardType) }
     var customFields by remember(card.id) { mutableStateOf(card.customFields.toMap()) }
+    var customFieldTypes by remember(card.id) { mutableStateOf(card.customFieldTypes.toMap()) }
     var fieldKey by remember { mutableStateOf("") }
     var fieldValue by remember { mutableStateOf("") }
+    var fieldType by remember { mutableStateOf("text") }
+    var fieldTypeMenu by remember { mutableStateOf(false) }
     var typeMenu by remember { mutableStateOf(false) }
     var priorityMenu by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -795,22 +798,49 @@ private fun KanbanCardDialog(store: ZurvanKanbanStore, card: ZCard, lanes: List<
                 HorizontalDivider()
                 Text("فیلدهای سفارشی", fontWeight = FontWeight.Bold)
                 customFields.entries.toList().forEach { (key, value) ->
+                    val kind = customFieldTypes[key] ?: "text"
+                    val kindLabel = when (kind) { "number" -> "عدد"; "date" -> "تاریخ"; "boolean" -> "بله/خیر"; else -> "متن" }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("$key: $value", Modifier.weight(1f),
+                        Text(key + " · " + kindLabel + ": " + value, Modifier.weight(1f),
                             style = MaterialTheme.typography.bodySmall)
-                        IconButton(onClick = { customFields = customFields - key }) {
-                            Icon(Icons.Outlined.Close, "حذف فیلد")
-                        }
+                        IconButton(onClick = {
+                            customFields = customFields - key
+                            customFieldTypes = customFieldTypes - key
+                        }) { Icon(Icons.Outlined.Close, "حذف فیلد") }
                     }
                 }
                 OutlinedTextField(fieldKey, { fieldKey = it.take(60) },
                     label = { Text("نام فیلد") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Box {
+                    OutlinedButton(onClick = { fieldTypeMenu = true }) {
+                        Text("نوع فیلد: " + when (fieldType) {
+                            "number" -> "عدد"; "date" -> "تاریخ"; "boolean" -> "بله/خیر"; else -> "متن"
+                        })
+                        Icon(Icons.Outlined.ArrowDropDown, null)
+                    }
+                    DropdownMenu(expanded = fieldTypeMenu, onDismissRequest = { fieldTypeMenu = false }) {
+                        listOf("text" to "متن", "number" to "عدد", "date" to "تاریخ YYYY-MM-DD",
+                            "boolean" to "بله/خیر").forEach { (id, label) ->
+                            DropdownMenuItem(text = { Text(label) }, onClick = {
+                                fieldType = id
+                                fieldTypeMenu = false
+                                fieldValue = if (id == "boolean") "false" else ""
+                            })
+                        }
+                    }
+                }
                 OutlinedTextField(fieldValue, { fieldValue = it.take(300) },
-                    label = { Text("مقدار فیلد") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    label = { Text(if (fieldType == "boolean") "مقدار true یا false" else "مقدار فیلد") },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true)
                 TextButton(
-                    enabled = fieldKey.isNotBlank() && customFields.size < 30,
+                    enabled = fieldKey.isNotBlank() && customFields.size < 30 &&
+                        (fieldType != "number" || fieldValue.trim().toBigDecimalOrNull() != null) &&
+                        (fieldType != "date" || runCatching { LocalDate.parse(fieldValue.trim()) }.isSuccess) &&
+                        (fieldType != "boolean" || fieldValue.trim().lowercase() in setOf("true", "false", "1", "0")),
                     onClick = {
-                        customFields = customFields + (fieldKey.trim() to fieldValue.trim())
+                        val key = fieldKey.trim()
+                        customFields = customFields + (key to fieldValue.trim())
+                        customFieldTypes = customFieldTypes + (key to fieldType)
                         fieldKey = ""; fieldValue = ""
                     }
                 ) { Icon(Icons.Outlined.Add, null); Text("افزودن فیلد") }
@@ -923,7 +953,7 @@ private fun KanbanCardDialog(store: ZurvanKanbanStore, card: ZCard, lanes: List<
                     coverAttachmentId = selectedCover.takeIf { id ->
                         current.attachments.any { it.id == id }
                     } ?: "",
-                    cardType = cardType, customFields = customFields))
+                    cardType = cardType, customFields = customFields, customFieldTypes = customFieldTypes))
                 onDismiss()
             }
         }) { Text("ذخیره") } },
