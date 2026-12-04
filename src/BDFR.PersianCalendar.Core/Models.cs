@@ -42,7 +42,8 @@ public sealed record Occasion(
     string Title,
     bool IsHoliday,
     string Source,
-    string? SourceHash = null);
+    string? SourceHash = null,
+    CalendarSystemKind? CalendarSystem = null);
 
 public sealed record SpecialOccasion(
     string Id,
