@@ -669,6 +669,10 @@ internal fun CalendarMonthPage(
                     text =
                         preferences
                             .calendarOrder
+                            .filterIndexed { index, _ ->
+                                index == 0 || (index == 1 && preferences.showSecondaryCalendar) ||
+                                    (index == 2 && preferences.showTertiaryCalendar)
+                            }
                             .joinToString(
                                 " · "
                             ) {
@@ -809,6 +813,8 @@ internal fun CalendarMonthPage(
                     calendarOrder =
                         preferences
                             .calendarOrder,
+                    showSecondaryCalendar = preferences.showSecondaryCalendar,
+                    showTertiaryCalendar = preferences.showTertiaryCalendar,
                     cornerRadius =
                         preferences
                             .cornerRadius,
@@ -846,12 +852,18 @@ internal fun CalendarMonthPage(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
+            if (preferences.calendarOrder.indexOf(CalendarPriority.GREGORIAN).let {
+                    it == 0 || (it == 1 && preferences.showSecondaryCalendar) ||
+                        (it == 2 && preferences.showTertiaryCalendar)
+                }) Text(
                 "میلادی: " + gregorianMonthsInRange.joinToString(" / "),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Text(
+            if (preferences.calendarOrder.indexOf(CalendarPriority.HIJRI).let {
+                    it == 0 || (it == 1 && preferences.showSecondaryCalendar) ||
+                        (it == 2 && preferences.showTertiaryCalendar)
+                }) Text(
                 "قمری: " + hijriMonthsInRange.joinToString(" / "),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1038,6 +1050,8 @@ private fun CalendarDayCard(
     isCelebration: Boolean,
     calendarOrder:
         List<CalendarPriority>,
+    showSecondaryCalendar: Boolean,
+    showTertiaryCalendar: Boolean,
     cornerRadius: Float,
     hasContent: Boolean,
     hasNote: Boolean,
@@ -1132,7 +1146,7 @@ private fun CalendarDayCard(
                 }
             )
 
-            Text(
+            if (showSecondaryCalendar) Text(
                 text = secondary,
                 modifier =
                     Modifier.align(
@@ -1144,7 +1158,7 @@ private fun CalendarDayCard(
                         .labelSmall
             )
 
-            Text(
+            if (showTertiaryCalendar) Text(
                 text = tertiary,
                 modifier =
                     Modifier.align(
@@ -3237,6 +3251,23 @@ private fun SettingsScreen(
                             )
                         }
                     }
+                listOf(
+                    Triple(1, "نمایش تقویم دوم", preferences.showSecondaryCalendar),
+                    Triple(2, "نمایش تقویم سوم", preferences.showTertiaryCalendar)
+                ).forEach { (slot, title, enabled) ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, Modifier.weight(1f))
+                        Switch(
+                            checked = enabled,
+                            onCheckedChange = { viewModel.setCalendarVisibility(slot, it) }
+                        )
+                    }
+                }
+                Text(
+                    "تقویم اصلی همیشه نمایش داده می‌شود. این گزینه‌ها فقط نمایش تاریخ فرعی را تغییر می‌دهند.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
