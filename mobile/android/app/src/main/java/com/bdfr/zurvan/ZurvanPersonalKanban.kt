@@ -45,6 +45,9 @@ import androidx.compose.ui.layout.boundsInRoot
 private class KanbanDragTargets {
     val lanes = mutableStateMapOf<String, Rect>()
     val cards = mutableStateMapOf<String, Rect>()
+    var hoveredLane by mutableStateOf<String?>(null)
+    fun laneAt(point: Offset): String? =
+        lanes.entries.firstOrNull { it.value.contains(point) }?.key
 }
 
 /** Independent PLANKA-like board UI; user-created projects start completely empty. */
@@ -309,7 +312,9 @@ private fun PersonalKanbanLane(
     Surface(modifier.onGloballyPositioned {
         targets.lanes[lane.id] = it.boundsInRoot()
     }, shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant) {
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = if (targets.hoveredLane == lane.id)
+            BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Surface(color = kanbanLaneTint(lane.name),
                 shape = RoundedCornerShape(8.dp)) {
@@ -324,15 +329,15 @@ private fun PersonalKanbanLane(
                             onDrag = { change, delta ->
                                 change.consume()
                                 lanePointer += delta
+                                targets.hoveredLane = targets.laneAt(lanePointer)
                             },
                             onDragEnd = {
-                                val destination = targets.lanes.entries.firstOrNull {
-                                    it.key != lane.id && it.value.contains(lanePointer)
-                                }?.key
-                                if (destination != null)
+                                val destination = targets.laneAt(lanePointer)
+                                targets.hoveredLane = null
+                                if (destination != null && destination != lane.id)
                                     store.placeLaneBefore(lane.board, lane.id, destination)
                             },
-                            onDragCancel = {}
+                            onDragCancel = { targets.hoveredLane = null }
                         )
                     }
                 Icon(Icons.Outlined.DragIndicator, "جابجایی ستون",
@@ -435,9 +440,8 @@ private fun PersonalKanbanCard(store: ZurvanKanbanStore, card: ZCard, lanes: Lis
                 pointer = cardRect.topLeft + local
             },
             onDragEnd = {
-                val targetLane = targets.lanes.entries.firstOrNull {
-                    it.value.contains(pointer)
-                }?.key
+                val targetLane = targets.laneAt(pointer)
+                targets.hoveredLane = null
                 if (targetLane != null) {
                     val beforeCard = targets.cards.entries.firstOrNull {
                         it.key != card.id &&
@@ -450,12 +454,15 @@ private fun PersonalKanbanCard(store: ZurvanKanbanStore, card: ZCard, lanes: Lis
                 drag = 0f
                 dragY = 0f
             },
-            onDragCancel = { drag = 0f; dragY = 0f },
+            onDragCancel = {
+                drag = 0f; dragY = 0f; targets.hoveredLane = null
+            },
             onDrag = { change, delta ->
                 change.consume()
                 pointer += delta
                 drag += delta.x
                 dragY += delta.y
+                targets.hoveredLane = targets.laneAt(pointer)
             }
         )
     }
