@@ -231,33 +231,35 @@ public sealed partial class MainWindow
     }
 
 
+    private bool _licenseRefreshRunning;
     private async Task RefreshLicensePolicyAsync()
     {
-        if (_authClient.SignedInEmail is null)
-        {
-            _licenseCanWrite = false;
-            _licenseMode = "account_required";
-            StatusText.Text = "برای شروع دوره آزمایشی ۴۵ روزه، وارد حساب زروان شوید.";
-            if (_activeDesktopModule != "تنظیمات") ShowDesktopModule(_activeDesktopModule);
-            return;
-        }
+        if (_licenseRefreshRunning) return;
+        _licenseRefreshRunning = true;
         try
         {
-            var result = await _authClient.ReadLicenseStatusAsync();
-            if (result.TrialAvailable)
+            var device = await _authClient.ReadDeviceTrialAsync();
+            var result = device;
+            if (_authClient.SignedInEmail is not null)
             {
-                using var started = await _authClient.StartTrialAsync();
                 result = await _authClient.ReadLicenseStatusAsync();
+                if (result.TrialAvailable && device.CanWrite)
+                {
+                    using var started = await _authClient.StartTrialAsync();
+                    result = await _authClient.ReadLicenseStatusAsync();
+                }
+                if (result.Mode == "trial" && (!device.CanWrite || device.DaysRemaining < result.DaysRemaining))
+                    result = device with { CanWrite = device.CanWrite && result.CanWrite };
+                else if (result.AccountState is "registration_required" or "provisional")
+                    result = device;
             }
             _licenseCanWrite = result.CanWrite;
             _licenseMode = result.Mode;
             _licenseExpiresAt = result.ExpiresAt;
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                if (_activeDesktopModule != "تنظیمات") ShowDesktopModule(_activeDesktopModule);
-                if (_settingsProfileContainer is not null)
-                    _settingsProfileContainer.Child = BuildSettingsAccountProfile();
-            });
+            StatusText.Text = result.CanWrite
+                ? result.Mode == "trial" ? $"دوره آزمایشی فعال · {result.DaysRemaining} روز باقی‌مانده" : "مجوز زروان فعال است."
+                : "مجوز ویرایش فعال نیست؛ برنامه در حالت فقط‌خواندنی است.";
+            if (_activeDesktopModule != "تنظیمات") ShowDesktopModule(_activeDesktopModule);
         }
         catch (Exception ex)
         {
@@ -266,6 +268,7 @@ public sealed partial class MainWindow
             StartupDiagnostics.Log("License policy refresh failed: " + ex.Message);
             if (_activeDesktopModule != "تنظیمات") ShowDesktopModule(_activeDesktopModule);
         }
+        finally { _licenseRefreshRunning = false; }
     }
 
     private void SetWriteControlsEnabled(DependencyObject? node, bool enabled)
