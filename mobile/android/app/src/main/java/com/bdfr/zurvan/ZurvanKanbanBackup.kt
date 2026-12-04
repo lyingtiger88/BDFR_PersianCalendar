@@ -81,8 +81,10 @@ internal object ZurvanKanbanBackup {
                 ?: throw IllegalStateException("فایل پشتیبان باز نشد.")
             stream.use { input ->
                 ZipInputStream(input).use { zip ->
+                    var entryCount = 0
                     while (true) {
                         val entry = zip.nextEntry ?: break
+                        require(++entryCount <= 501) { "تعداد ورودی‌های فایل پشتیبان بیش از حد مجاز است." }
                         require(!entry.isDirectory) { "ورودی پوشه در فایل پشتیبان مجاز نیست." }
                         val name = entry.name
                         require(name == "manifest.json" ||
