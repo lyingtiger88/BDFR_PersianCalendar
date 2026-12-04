@@ -750,6 +750,50 @@ internal fun CalendarMonthPage(
             }
         }
 
+        // Same controls are available on the calendar itself, not only Settings.
+        var calendarDisplayMenu by remember { mutableStateOf(false) }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            TextButton(onClick = { calendarDisplayMenu = true }) {
+                Icon(Icons.Outlined.Tune, contentDescription = null)
+                Spacer(Modifier.width(4.dp))
+                Text("نمایش تقویم‌ها")
+            }
+            DropdownMenu(
+                expanded = calendarDisplayMenu,
+                onDismissRequest = { calendarDisplayMenu = false }
+            ) {
+                CalendarPriority.entries.forEach { calendar ->
+                    DropdownMenuItem(
+                        text = {
+                            Text((if (preferences.calendarOrder.firstOrNull() == calendar)
+                                "✓ " else "") + "تقویم اصلی: " + calendar.label)
+                        },
+                        onClick = {
+                            val order = preferences.calendarOrder.toMutableList()
+                            order.remove(calendar)
+                            order.add(0, calendar)
+                            viewModel.setCalendarOrder(order)
+                            calendarDisplayMenu = false
+                        }
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text((if (preferences.showSecondaryCalendar) "☑ " else "□ ") + "تقویم دوم") },
+                    onClick = {
+                        viewModel.setCalendarVisibility(1, !preferences.showSecondaryCalendar)
+                        calendarDisplayMenu = false
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text((if (preferences.showTertiaryCalendar) "☑ " else "□ ") + "تقویم سوم") },
+                    onClick = {
+                        viewModel.setCalendarVisibility(2, !preferences.showTertiaryCalendar)
+                        calendarDisplayMenu = false
+                    }
+                )
+            }
+        }
+
         val weekRightToLeft = ZurvanThemes.weekRightToLeft.current
         CompositionLocalProvider(LocalLayoutDirection provides
             if (weekRightToLeft) LayoutDirection.Rtl else LayoutDirection.Ltr) {
