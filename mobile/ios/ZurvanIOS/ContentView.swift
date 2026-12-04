@@ -475,6 +475,9 @@ private struct ZurvanCloudShellView: View {
 }
 
 private struct MobileSettingsView: View {
+    @AppStorage("zurvan.calendar.primary") private var calendarPrimary = "persian"
+    @AppStorage("zurvan.calendar.secondary.visible") private var showSecondaryCalendar = true
+    @AppStorage("zurvan.calendar.tertiary.visible") private var showTertiaryCalendar = true
     @AppStorage("zurvan.appearance.theme") private var themeID = "windows-light"
     @AppStorage("zurvan.language") private var language = "fa"
     @AppStorage("zurvan.zodiac.theme") private var zodiacTheme = "cosmic"
@@ -503,6 +506,23 @@ private struct MobileSettingsView: View {
                         }
                     }.pickerStyle(.menu)
                     Text("ترجمه بخش‌های قدیمی به‌تدریج کامل می‌شود.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                .padding()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18))
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("تقویم و نمایش تاریخ‌ها").font(.headline)
+                    Picker("تقویم اصلی", selection: $calendarPrimary) {
+                        Text("شمسی").tag("persian")
+                        Text("قمری").tag("hijri")
+                        Text("میلادی").tag("gregorian")
+                    }
+                    .pickerStyle(.menu)
+                    Toggle("نمایش تقویم دوم", isOn: $showSecondaryCalendar)
+                    Toggle("نمایش تقویم سوم", isOn: $showTertiaryCalendar)
+                    Text("تقویم اصلی همیشه نمایان است. این تنظیمات هیچ تاریخی یا مناسبتی را حذف نمی‌کنند.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 .padding()
