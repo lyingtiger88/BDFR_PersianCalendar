@@ -76,6 +76,8 @@ public sealed class AppSettings
     public string PrimaryCalendar { get; set; } = "persian";
     public string SecondaryCalendar { get; set; } = "hijri";
     public string TertiaryCalendar { get; set; } = "gregorian";
+    public bool ShowSecondaryCalendar { get; set; } = true;
+    public bool ShowTertiaryCalendar { get; set; } = true;
 
     // Zurvan Desk public/non-secret configuration. Credentials and the
     // encryption vault key are stored only in the platform secure store.
