@@ -62,6 +62,7 @@ public sealed class AppSettings
     public Dictionary<string, string> MonthlyWallpaperPaths { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public string? LastRandomWallpaperPath { get; set; }
     public int WallpaperChangeIntervalHours { get; set; } = 24;
+    public Dictionary<string, string> PersonalOccasionRingColors { get; set; } = new();
     public bool ShowOccasionPictures { get; set; } = true;
     public bool ShowPersianOccasions { get; set; } = true;
     public bool ShowHijriOccasions { get; set; } = true;
