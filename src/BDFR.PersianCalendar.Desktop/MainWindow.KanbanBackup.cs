@@ -150,8 +150,8 @@ public sealed partial class MainWindow
                             entry.FullName.Split('/').Last() != Path.GetFileName(entry.FullName) ||
                             staged.ContainsKey(entry.FullName) || entry.Length is <= 0 or > KanbanBackupSingleFileLimit)
                             throw new InvalidDataException("مسیر یا اندازه پیوست در نسخه پشتیبان معتبر نیست.");
-                        total += entry.Length;
-                        if (total > KanbanBackupTotalLimit) throw new InvalidDataException("حجم کلی پیوست‌ها بیش از حد مجاز است.");
+                        if (total + entry.Length > KanbanBackupTotalLimit)
+                            throw new InvalidDataException("حجم کلی پیوست‌ها بیش از حد مجاز است.");
                         var temp = Path.Combine(staging, Guid.NewGuid().ToString("N"));
                         await using var input = entry.Open();
                         await using var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
