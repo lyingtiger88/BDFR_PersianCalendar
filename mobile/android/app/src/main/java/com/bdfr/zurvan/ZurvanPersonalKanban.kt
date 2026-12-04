@@ -725,7 +725,8 @@ private fun KanbanCardDialog(store: ZurvanKanbanStore, card: ZCard, lanes: List<
             }
         }
     }
-    var task by remember { mutableStateOf("") }
+    var checklistName by remember { mutableStateOf("") }
+    var checklistDrafts by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var comment by remember { mutableStateOf("") }
     var laneMenu by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf(false) }
@@ -845,28 +846,67 @@ private fun KanbanCardDialog(store: ZurvanKanbanStore, card: ZCard, lanes: List<
                     }
                 ) { Icon(Icons.Outlined.Add, null); Text("افزودن فیلد") }
                 HorizontalDivider()
-                Text("چک‌لیست", fontWeight = FontWeight.Bold)
-                current.tasks.forEachIndexed { index, item ->
+                Text("چک‌لیست‌ها", fontWeight = FontWeight.Bold)
+                val checklistGroups = current.checklists.ifEmpty {
+                    listOf(ZChecklist("چک‌لیست", current.tasks))
+                }
+                checklistGroups.forEachIndexed { groupIndex, group ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(item.done, onCheckedChange = { checked ->
-                            store.updateCard(current.copy(tasks = current.tasks.mapIndexed { i, t ->
-                                if (i == index) t.copy(done = checked) else t
-                            }))
-                        })
-                        Text(item.text, Modifier.weight(1f))
-                        IconButton(onClick = { store.updateCard(current.copy(tasks =
-                            current.tasks.filterIndexed { i, _ -> i != index })) }) {
-                            Icon(Icons.Outlined.Close, "حذف")
+                        Text(group.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                        Text(group.items.count { it.done }.toString() + "/" + group.items.size,
+                            style = MaterialTheme.typography.labelSmall)
+                        IconButton(onClick = {
+                            val updated = checklistGroups.filterIndexed { i, _ -> i != groupIndex }
+                            store.updateCard(current.copy(checklists = updated,
+                                tasks = updated.firstOrNull()?.items ?: emptyList()))
+                        }) { Icon(Icons.Outlined.DeleteOutline, "حذف چک‌لیست") }
+                    }
+                    group.items.forEachIndexed { itemIndex, item ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(item.done, onCheckedChange = { checked ->
+                                val updated = checklistGroups.mapIndexed { gi, existing ->
+                                    if (gi != groupIndex) existing else existing.copy(items =
+                                        existing.items.mapIndexed { ii, old -> if (ii == itemIndex) old.copy(done = checked) else old })
+                                }
+                                store.updateCard(current.copy(checklists = updated,
+                                    tasks = updated.firstOrNull()?.items ?: emptyList()))
+                            })
+                            Text(item.text, Modifier.weight(1f))
+                            IconButton(onClick = {
+                                val updated = checklistGroups.mapIndexed { gi, existing ->
+                                    if (gi != groupIndex) existing else existing.copy(items =
+                                        existing.items.filterIndexed { ii, _ -> ii != itemIndex })
+                                }
+                                store.updateCard(current.copy(checklists = updated,
+                                    tasks = updated.firstOrNull()?.items ?: emptyList()))
+                            }) { Icon(Icons.Outlined.Close, "حذف مورد") }
                         }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(checklistDrafts[groupIndex] ?: "",
+                            { value -> checklistDrafts = checklistDrafts + (groupIndex to value) },
+                            modifier = Modifier.weight(1f), label = { Text("مورد جدید") }, singleLine = true)
+                        IconButton(enabled = !(checklistDrafts[groupIndex] ?: "").isBlank(), onClick = {
+                            val draft = checklistDrafts[groupIndex]?.trim().orEmpty()
+                            val updated = checklistGroups.mapIndexed { gi, existing ->
+                                if (gi != groupIndex) existing else existing.copy(items = existing.items + ZTask(draft, false))
+                            }
+                            store.updateCard(current.copy(checklists = updated,
+                                tasks = updated.firstOrNull()?.items ?: emptyList()))
+                            checklistDrafts = checklistDrafts - groupIndex
+                        }) { Icon(Icons.Outlined.Add, "افزودن مورد") }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(task, { task = it }, modifier = Modifier.weight(1f),
-                        label = { Text("مورد جدید") }, singleLine = true)
-                    IconButton(enabled = task.isNotBlank(), onClick = {
-                        store.updateCard(current.copy(tasks = current.tasks + ZTask(task.trim(), false)))
-                        task = ""
-                    }) { Icon(Icons.Outlined.Add, "افزودن") }
+                    OutlinedTextField(checklistName, { checklistName = it.take(80) },
+                        modifier = Modifier.weight(1f), label = { Text("نام چک‌لیست جدید") }, singleLine = true)
+                    IconButton(enabled = checklistName.isNotBlank() && checklistGroups.size < 20,
+                        onClick = {
+                            val updated = checklistGroups + ZChecklist(checklistName.trim())
+                            store.updateCard(current.copy(checklists = updated,
+                                tasks = updated.firstOrNull()?.items ?: emptyList()))
+                            checklistName = ""
+                        }) { Icon(Icons.Outlined.Add, "افزودن چک‌لیست") }
                 }
                 HorizontalDivider()
                 Text("نظرات", fontWeight = FontWeight.Bold)
