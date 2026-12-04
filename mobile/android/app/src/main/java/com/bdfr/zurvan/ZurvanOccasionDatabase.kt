@@ -108,8 +108,9 @@ object ZurvanOccasionDatabase {
                     day = day,
                     title = item.optString("title"),
                     isHoliday = item.optBoolean("holiday", false),
-                    categories = if (categories == null) emptyList() else
-                        (0 until categories.length()).map { categories.optString(it) }
+                    categories = (if (categories == null) emptyList() else
+                        (0 until categories.length()).map { categories.optString(it) }) +
+                        listOf("source:" + sourceCalendar(item))
                 )
             }.sortedWith(compareBy<OfficialAnnualOccasion> { it.month }.thenBy { it.day }.thenBy { it.title })
         }.getOrDefault(emptyList())
