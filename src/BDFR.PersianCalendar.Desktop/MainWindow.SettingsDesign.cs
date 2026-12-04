@@ -1020,6 +1020,49 @@ public sealed partial class MainWindow
         AddSettingsAction(contents, "مناسبت‌ها", "نمایش مناسبت‌های ثبت‌شده و رسمی",
             "بازکردن مناسبت‌ها", () => ShowDesktopModule("مناسبت‌ها"), "\uE787");
 
+        // Quick controls in the modern Calendar Settings page. The legacy
+        // three-slot ordering UI remains the source of truth for priority.
+        var currentPriority = GetCalendarOrderKeys();
+        var primaryPicker = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+        foreach (var key in new[] { "persian", "hijri", "gregorian" })
+            primaryPicker.Items.Add(new ComboBoxItem { Content = CalendarDisplayName(key), Tag = key });
+        primaryPicker.SelectedIndex = Math.Max(0, Array.IndexOf(
+            new[] { "persian", "hijri", "gregorian" }, currentPriority[0]));
+        primaryPicker.SelectionChanged += (_, _) =>
+        {
+            if (primaryPicker.SelectedItem is not ComboBoxItem item || item.Tag is not string key) return;
+            var order = GetCalendarOrderKeys().ToList();
+            order.Remove(key);
+            order.Insert(0, key);
+            SaveCalendarOrder(order);
+            BuildCalendar();
+            ApplySelectedDateCalendarOrder();
+        };
+        contents.Children.Add(SettingsOptionRow("تقویم اصلی", "شمسی، قمری یا میلادی به عنوان تاریخ بزرگ کارت روز", primaryPicker, "\uE787"));
+
+        void AddSecondaryVisibilitySwitch(string title, bool initial, Action<bool> apply)
+        {
+            var toggle = new ToggleSwitch { Header = title, IsOn = initial };
+            toggle.Toggled += (_, _) =>
+            {
+                apply(toggle.IsOn);
+                _settingsService.Save(_settings);
+                BuildCalendar();
+                ApplySelectedDateCalendarOrder();
+            };
+            contents.Children.Add(toggle);
+        }
+        AddSecondaryVisibilitySwitch("نمایش تقویم دوم", _settings.ShowSecondaryCalendar,
+            enabled => _settings.ShowSecondaryCalendar = enabled);
+        AddSecondaryVisibilitySwitch("نمایش تقویم سوم", _settings.ShowTertiaryCalendar,
+            enabled => _settings.ShowTertiaryCalendar = enabled);
+        contents.Children.Add(new TextBlock
+        {
+            Text = "تقویم اصلی همیشه فعال است. غیرفعال‌کردن تقویم فرعی فقط بر نمایش اثر دارد، نه مناسبت‌ها و تاریخ‌های ذخیره‌شده.",
+            TextWrapping = TextWrapping.Wrap, FontSize = 11,
+            Foreground = ThemeService.Brush(_theme.SecondaryText)
+        });
+
         var clockGroup = SettingsGroup("ساعت زروان", "تنظیم نمایش ساعت در گوشه بالای سمت راست سربرگ تقویم", "\uE823", "#FFB88942");
         var clockMode = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
         clockMode.Items.Add(new ComboBoxItem { Content = "ساعت آنالوگ", Tag = "analog" });
