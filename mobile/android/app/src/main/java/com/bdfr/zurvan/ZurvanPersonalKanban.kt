@@ -297,6 +297,9 @@ private fun PersonalKanbanLane(
     var menu by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf(false) }
     var name by remember(lane.id) { mutableStateOf(lane.name) }
+    var editColor by remember { mutableStateOf(false) }
+    var chosenColor by remember(lane.id) { mutableStateOf(lane.color) }
+    val laneTint = kanbanColor(lane.color, kanbanLaneTint(lane.name))
     var delete by remember { mutableStateOf(false) }
     val cards = store.cards.filter {
         it.lane == lane.id && it.archived == showArchive &&
@@ -312,11 +315,11 @@ private fun PersonalKanbanLane(
     Surface(modifier.onGloballyPositioned {
         targets.lanes[lane.id] = it.boundsInRoot()
     }, shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceVariant, laneTint, .16f),
         border = if (targets.hoveredLane == lane.id)
             BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Surface(color = kanbanLaneTint(lane.name),
+            Surface(color = laneTint, contentColor = if (laneTint.red + laneTint.green + laneTint.blue > 1.5f) Color.Black else Color.White,
                 shape = RoundedCornerShape(8.dp)) {
                 Row(Modifier.padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 var handleRect by remember(lane.id) { mutableStateOf(Rect.Zero) }
@@ -342,9 +345,9 @@ private fun PersonalKanbanLane(
                     }
                 Icon(Icons.Outlined.DragIndicator, "جابجایی ستون",
                     modifier = handleDrag.size(34.dp).padding(5.dp),
-                    tint = Color(0xFF26364A))
+                    tint = if (laneTint.red + laneTint.green + laneTint.blue > 1.5f) Color.Black else Color.White)
                 Text(lane.name, Modifier.weight(1f), fontWeight = FontWeight.Bold,
-                    color = Color(0xFF26364A))
+                    color = if (laneTint.red + laneTint.green + laneTint.blue > 1.5f) Color.Black else Color.White)
                 Text(cards.size.toString(), style = MaterialTheme.typography.labelSmall)
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreHoriz, "ستون") }
@@ -355,6 +358,7 @@ private fun PersonalKanbanLane(
                             onClick = { menu = false; store.reorderLane(lane.board, lane.id, -1) })
                     DropdownMenuItem(text = { Text("انتقال ستون به چپ") },
                             onClick = { menu = false; store.reorderLane(lane.board, lane.id, 1) })
+                        DropdownMenuItem(text = { Text("تغییر رنگ ستون") }, onClick = { menu = false; chosenColor = lane.color; editColor = true })
                         DropdownMenuItem(text = { Text("حذف ستون") },
                             onClick = { menu = false; delete = true })
                     }
@@ -377,6 +381,10 @@ private fun PersonalKanbanLane(
     if (rename) KanbanNameDialog("ویرایش ستون", "عنوان", name, { name = it },
         onDismiss = { rename = false },
         onSave = { store.renameLane(lane.id, name); rename = false })
+    if (editColor) AlertDialog(onDismissRequest = { editColor = false }, title = { Text("رنگ ستون") },
+        text = { Column(Modifier.heightIn(max = 490.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) { KanbanColorEditor(chosenColor) { chosenColor = it } } },
+        confirmButton = { TextButton(onClick = { store.setLaneColor(lane.id, chosenColor); editColor = false }) { Text("ذخیره") } },
+        dismissButton = { TextButton(onClick = { editColor = false }) { Text("انصراف") } })
     if (delete) KanbanConfirm("این ستون و کارت‌های آن حذف شوند؟",
         onDismiss = { delete = false },
         onConfirm = { store.removeLane(lane.id); delete = false })
@@ -420,9 +428,81 @@ private fun kanbanLabelTint(label: String): Color {
 }
 
 private val kanbanCardPalette = listOf(
-    "" to "پیش‌فرض", "#FFE9F3FF" to "آبی", "#FFE8F7EB" to "سبز",
-    "#FFFFF4D9" to "زرد", "#FFFFE8EF" to "صورتی", "#FFF1EAFE" to "بنفش"
+    "", "#FFAED5FF", "#FFE9F3FF", "#FF2563EB", "#FF1E3A8A", "#FF9EDFD9", "#FF0891B2",
+    "#FFBCE6C5", "#FFE8F7EB", "#FF16A34A", "#FF047857", "#FF365314", "#FFF8DF9F",
+    "#FFFFF4D9", "#FFFACC15", "#FFE6C66F", "#FFF7C39F", "#FFF97316", "#FF92400E",
+    "#FFF5B2B2", "#FFDC2626", "#FF881337", "#FFF5B9CB", "#FFFFE8EF", "#FFDB2777",
+    "#FFD5BDF5", "#FFF1EAFE", "#FF7C3AED", "#FF4C1D95", "#FFBCAAA4", "#FF78350F",
+    "#FFD4D9E1", "#FF64748B", "#FF334155", "#FFFFFFFF", "#FF111827"
 )
+private fun kanbanColor(value: String, fallback: Color): Color =
+    runCatching { Color(android.graphics.Color.parseColor(value)) }.getOrDefault(fallback)
+
+@Composable
+private fun KanbanColorEditor(value: String, onChange: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    var hex by remember(value) { mutableStateOf(if (value.length == 9) "#" + value.substring(3) else "") }
+    val hsv = remember(value) {
+        FloatArray(3).also { android.graphics.Color.colorToHSV(
+            runCatching { android.graphics.Color.parseColor(value) }.getOrDefault(0xFFAED5FF.toInt()), it) }
+    }
+    fun update(h: Float, s: Float, v: Float) {
+        onChange(String.format(java.util.Locale.ROOT, "#%08X", android.graphics.Color.HSVToColor(floatArrayOf(h,s,v))))
+    }
+    kanbanCardPalette.chunked(6).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            row.forEach { color ->
+                val tint = kanbanColor(color, MaterialTheme.colorScheme.surfaceVariant)
+                Surface(modifier = Modifier.weight(1f).height(30.dp).clickable { onChange(color) },
+                    color = tint, shape = RoundedCornerShape(5.dp),
+                    border = if (value == color) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (color.isEmpty()) Text("↺")
+                        else if (value == color) Text("✓", color = if (tint.red + tint.green + tint.blue > 1.5f) Color.Black else Color.White)
+                    }
+                }
+            }
+        }
+    }
+    Surface(color = kanbanColor(value, MaterialTheme.colorScheme.surfaceVariant), shape = RoundedCornerShape(8.dp)) {
+        Box(Modifier.fillMaxWidth().height(35.dp), contentAlignment = Alignment.Center) {
+            Text("پیش‌نمایش", color = if (kanbanColor(value, Color.White).red + kanbanColor(value, Color.White).green + kanbanColor(value, Color.White).blue > 1.5f) Color.Black else Color.White)
+        }
+    }
+    TextButton(onClick = { expanded = !expanded }) { Text("رنگ سفارشی · دایره رنگ") }
+    if (expanded) {
+        val latestHsv by rememberUpdatedState(hsv)
+        Canvas(Modifier.size(180.dp).pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.pressed } ?: continue
+                    val dx = change.position.x - size.width / 2f
+                    val dy = change.position.y - size.height / 2f
+                    val hue = ((kotlin.math.atan2(dy, dx) * 180f / kotlin.math.PI.toFloat()) + 360f) % 360f
+                    update(hue, latestHsv[1].coerceAtLeast(.01f), latestHsv[2].coerceAtLeast(.01f))
+                    change.consume()
+                }
+            }
+        }) {
+            val r = size.minDimension / 2f
+            repeat(72) { i ->
+                drawArc(Color(android.graphics.Color.HSVToColor(floatArrayOf(i * 5f, 1f, 1f))),
+                    i * 5f, 5.5f, false, topLeft = Offset(r*.18f,r*.18f),
+                    size = androidx.compose.ui.geometry.Size(r*1.64f,r*1.64f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(r*.28f))
+            }
+            val angle = hsv[0] * kotlin.math.PI / 180
+            drawCircle(Color.White, 6.dp.toPx(), Offset(r + kotlin.math.cos(angle).toFloat()*r*.82f, r + kotlin.math.sin(angle).toFloat()*r*.82f))
+        }
+        Text("اشباع رنگ")
+        Slider(hsv[1], { update(hsv[0], it, hsv[2]) })
+        Text("روشنایی")
+        Slider(hsv[2], { update(hsv[0], hsv[1], it) })
+        OutlinedTextField(hex, { hex = it; if (it.matches(Regex("#[0-9A-Fa-f]{6}"))) onChange("#FF" + it.substring(1).uppercase()) },
+            label = { Text("HEX") }, singleLine = true, isError = hex.isNotEmpty() && !hex.matches(Regex("#[0-9A-Fa-f]{6}")))
+    }
+}
 
 @Composable
 private fun PersonalKanbanCard(store: ZurvanKanbanStore, card: ZCard, lanes: List<ZLane>,
@@ -493,7 +573,7 @@ private fun PersonalKanbanCard(store: ZurvanKanbanStore, card: ZCard, lanes: Lis
                     Surface(shape = RoundedCornerShape(4.dp),
                         color = kanbanLabelTint(tag)) {
                         Text(tag, Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                            fontSize = 10.sp, color = Color(0xFF26364A),
+                            fontSize = 10.sp, color = if (laneTint.red + laneTint.green + laneTint.blue > 1.5f) Color.Black else Color.White,
                             maxLines = 1)
                     }
                 }
@@ -688,13 +768,7 @@ private fun KanbanCardDialog(store: ZurvanKanbanStore, card: ZCard, lanes: List<
                     }
                 }
                 Text("رنگ کارت", fontWeight = FontWeight.SemiBold)
-                Row(Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    kanbanCardPalette.forEach { (value, text) ->
-                        FilterChip(selected = selectedColor == value, onClick = { selectedColor = value },
-                            label = { Text(text) })
-                    }
-                }
+                KanbanColorEditor(selectedColor) { selectedColor = it }
                 OutlinedTextField(start, { start = it }, label = { Text("تاریخ شروع YYYY-MM-DD") },
                     modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(due, { due = it }, label = { Text("تاریخ پایان YYYY-MM-DD") },
