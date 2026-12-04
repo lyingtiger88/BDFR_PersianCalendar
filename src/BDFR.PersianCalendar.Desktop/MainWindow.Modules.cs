@@ -431,8 +431,23 @@ public sealed partial class MainWindow
             Tag = "legacy"
         });
         galleryCategoryPicker.SelectedIndex = 0;
-        var rebuildingGalleryCategories = false;
         var galleryRefresh = MakeButton("تازه‌سازی گالری");
+        var galleryMore = MakeButton("نمایش تصاویر بیشتر");
+        galleryMore.Visibility = Visibility.Collapsed;
+        galleryList.Children.Add(galleryMore);
+        const int galleryPageSize = 40;
+        IReadOnlyList<string> galleryFiles = Array.Empty<string>();
+        var galleryRendered = 0;
+        var galleryGeneration = 0;
+        var previewGeneration = 0;
+        var galleryLoading = false;
+        var galleryActive = true;
+        root.Unloaded += (_, _) =>
+        {
+            galleryActive = false;
+            galleryGeneration++;
+            previewGeneration++;
+        };
         var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var currentQuery = "";
         var currentCategory = "general";
@@ -704,66 +719,81 @@ public sealed partial class MainWindow
         root.Children.Add(Card("دانلود کاغذدیواری", "ابتدا ژانر را از فهرست بالا انتخاب کنید. در مرحله مرور فقط تصاویر بندانگشتی دریافت می‌شوند؛ فایل اصلی تنها پس از انتخاب «دانلود» یا «دانلود و اعمال» دریافت خواهد شد.", searchPanel));
 
         galleryRefresh.Click += async (_, _) => await LoadGalleryAsync();
-        galleryCategoryPicker.SelectionChanged += async (_, _) =>
+        galleryCategoryPicker.SelectionChanged += async (_, _) => await LoadGalleryAsync();
+        galleryMore.Click += async (_, _) =>
         {
-            if (!rebuildingGalleryCategories) await LoadGalleryAsync();
+            if (!galleryLoading && galleryActive)
+                await RenderGalleryPageAsync(galleryGeneration);
         };
 
         async Task LoadGalleryAsync()
         {
-            gallery.Children.Clear();
-            gallery.RowDefinitions.Clear();
-            gallery.Children.Add(galleryRefresh);
-            Grid.SetColumn(galleryRefresh, 0);
-            Grid.SetRow(galleryRefresh, 0);
-            var selectedCategory = (galleryCategoryPicker.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
-            var currentCategories = _wallpaperService.GetGalleryCategories();
-            var previousCategory = selectedCategory;
-            rebuildingGalleryCategories = true;
-            galleryCategoryPicker.Items.Clear();
-            galleryCategoryPicker.Items.Add(new ComboBoxItem { Content = "همه دسته‌ها", Tag = "" });
-            foreach (var category in currentCategories)
-                galleryCategoryPicker.Items.Add(new ComboBoxItem
+            if (!galleryActive) return;
+            var generation = ++galleryGeneration;
+            previewGeneration++;
+            galleryLoading = true;
+            galleryMore.Visibility = Visibility.Collapsed;
+            galleryRefresh.IsEnabled = false;
+            applySelected.IsEnabled = false;
+            selectedGalleryPath = null;
+            selectedPreview.Source = null;
+            selectedFileLabel.Text = "برای پیش‌نمایش، تصویری از گالری انتخاب کنید.";
+            gallerySummary.Text = "در حال خواندن گالری...";
+            galleryFiles = Array.Empty<string>();
+            galleryRendered = 0;
+            try
+            {
+                gallery.Children.Clear();
+                gallery.RowDefinitions.Clear();
+                gallery.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                gallery.Children.Add(galleryRefresh);
+                Grid.SetColumn(galleryRefresh, 0);
+                Grid.SetColumnSpan(galleryRefresh, 4);
+                Grid.SetRow(galleryRefresh, 0);
+                var selectedCategory = (galleryCategoryPicker.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+                var files = await Task.Run(() => _wallpaperService.GetGalleryFiles(selectedCategory));
+                if (!galleryActive || generation != galleryGeneration) return;
+                galleryFiles = files;
+                if (files.Count == 0)
                 {
-                    Content = category switch
-                    {
-                        "general" => "عمومی (General)",
-                        "anime" => "انیمه (Anime)",
-                        "people" => "افراد (People)",
-                        _ => category
-                    },
-                    Tag = category
-                });
-            galleryCategoryPicker.Items.Add(new ComboBoxItem
-            {
-                Content = "تصاویر قدیمی بدون دسته‌بندی مشخص",
-                Tag = "legacy"
-            });
-            galleryCategoryPicker.SelectedItem = galleryCategoryPicker.Items.OfType<ComboBoxItem>()
-                .FirstOrDefault(x => string.Equals((string?)x.Tag, previousCategory, StringComparison.OrdinalIgnoreCase))
-                ?? galleryCategoryPicker.Items.OfType<ComboBoxItem>().First();
-            rebuildingGalleryCategories = false;
-            selectedCategory = (galleryCategoryPicker.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
-            var files = _wallpaperService.GetGalleryFiles(selectedCategory);
-            gallerySummary.Text = $"{files.Count} تصویر · دسته: " +
-                (galleryCategoryPicker.SelectedItem as ComboBoxItem)?.Content +
-                $" · مسیر: {_wallpaperService.GalleryRoot}";
-            if (files.Count == 0)
-            {
-                gallery.Children.Add(new TextBlock { Text = "هنوز تصویری دانلود نشده است.", Opacity = 0.65 });
-                selectedGalleryPath = null;
-                selectedPreview.Source = null;
-                selectedFileLabel.Text = "گالری خالی است.";
-                applySelected.IsEnabled = false;
-                return;
+                    gallerySummary.Text = "در این دسته تصویری وجود ندارد.";
+                    return;
+                }
+                await RenderGalleryPageAsync(generation);
             }
-            // Index from the collection itself: never reuse a fixed row/column
-            // for multiple gallery items (previously all images overlapped).
-            for (var index = 0; index < files.Count; index++)
+            catch (Exception ex)
             {
+                StartupDiagnostics.Log("Local gallery reload failed: " + ex);
+                if (galleryActive && generation == galleryGeneration)
+                    gallerySummary.Text = "خواندن گالری انجام نشد؛ دوباره تلاش کنید.";
+            }
+            finally
+            {
+                if (galleryActive && generation == galleryGeneration)
+                {
+                    galleryLoading = false;
+                    galleryRefresh.IsEnabled = true;
+                }
+            }
+        }
+
+        async Task RenderGalleryPageAsync(int generation)
+        {
+            if (!galleryActive || generation != galleryGeneration) return;
+            galleryLoading = true;
+            galleryMore.IsEnabled = false;
+            try
+            {
+                var files = galleryFiles;
+                var end = Math.Min(files.Count, galleryRendered + galleryPageSize);
+                for (var index = galleryRendered; index < end; index++)
+                {
+                    if (!galleryActive || generation != galleryGeneration) return;
                 var path = files[index];
                 var image = new Image { Width = 94, Height = 68, Stretch = Stretch.UniformToFill };
-                image.Source = await PictureService.LoadImageAsync(path, 240);
+                var thumbnail = await PictureService.LoadImageAsync(path, 240);
+                if (!galleryActive || generation != galleryGeneration) return;
+                image.Source = thumbnail;
                 var select = new Button
                 {
                     Padding = new Thickness(5), Background = ThemeService.Brush("#FFFDFDFD"),
@@ -781,11 +811,26 @@ public sealed partial class MainWindow
                 };
                 select.Click += async (_, _) =>
                 {
-                    selectedGalleryPath = path;
-                    selectedPreview.Source = await PictureService.LoadImageAsync(path, 1600);
-                    selectedFileLabel.Text = Path.GetFileName(path);
-                    applySelected.IsEnabled = selectedPreview.Source is not null;
-                    StatusText.Text = "تصویر برای پیش‌نمایش انتخاب شد؛ برای اعمال، دکمه زیر پیش‌نمایش را بزنید.";
+                    var request = ++previewGeneration;
+                    selectedGalleryPath = null;
+                    selectedPreview.Source = null;
+                    applySelected.IsEnabled = false;
+                    selectedFileLabel.Text = "در حال بارگذاری پیش‌نمایش...";
+                    try
+                    {
+                        var preview = await PictureService.LoadImageAsync(path, 1600);
+                        if (!galleryActive || generation != galleryGeneration || request != previewGeneration) return;
+                        selectedPreview.Source = preview;
+                        selectedGalleryPath = preview is null ? null : path;
+                        selectedFileLabel.Text = preview is null ? "تصویر قابل خواندن نیست." : Path.GetFileName(path);
+                        applySelected.IsEnabled = preview is not null;
+                    }
+                    catch (Exception ex)
+                    {
+                        StartupDiagnostics.Log("Gallery preview failed: " + ex);
+                        if (galleryActive && generation == galleryGeneration && request == previewGeneration)
+                            selectedFileLabel.Text = "بارگذاری پیش‌نمایش انجام نشد.";
+                    }
                 };
                 var tile = new Border
                 {
@@ -799,6 +844,25 @@ public sealed partial class MainWindow
                 Grid.SetRow(tile, row);
                 Grid.SetColumn(tile, column);
                 gallery.Children.Add(tile);
+
+                    galleryRendered = index + 1;
+                }
+                gallerySummary.Text = $"{galleryRendered} از {files.Count} تصویر";
+            }
+            catch (Exception ex)
+            {
+                StartupDiagnostics.Log("Local gallery page failed: " + ex);
+                if (galleryActive && generation == galleryGeneration)
+                    gallerySummary.Text = "بارگذاری تصاویر ناقص ماند؛ دوباره تلاش کنید.";
+            }
+            finally
+            {
+                if (galleryActive && generation == galleryGeneration)
+                {
+                    galleryLoading = false;
+                    galleryMore.IsEnabled = true;
+                    galleryMore.Visibility = galleryRendered < galleryFiles.Count ? Visibility.Visible : Visibility.Collapsed;
+                }
             }
         }
 
