@@ -307,6 +307,10 @@ jobs:
         shell: pwsh
         run: ./tools/tests/check-local-gallery-layout.ps1
 
+      - name: Guard wallpaper source fallback and downloads
+        shell: pwsh
+        run: ./tools/tests/check-wallpaper-sources.ps1
+
       - name: Materialize optional seasonal carousel assets
         if: github.event_name == 'push'
         shell: pwsh
