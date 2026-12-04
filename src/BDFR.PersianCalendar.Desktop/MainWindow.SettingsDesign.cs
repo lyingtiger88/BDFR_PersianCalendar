@@ -183,93 +183,78 @@ public sealed partial class MainWindow
             _settingsProfileContainer.Child = BuildSettingsAccountProfile();
     }
 
-    private async Task LoadSupabaseLicenseStatusAsync(TextBlock status)
-    {
-        try
-        {
-            var result = await _authClient.ReadLicenseStatusAsync();
-            if (result.TrialAvailable)
-            {
-                using var started = await _authClient.StartTrialAsync();
-                result = await _authClient.ReadLicenseStatusAsync();
-            }
-            _licenseCanWrite = result.CanWrite;
-            _licenseMode = result.Mode;
-            _licenseExpiresAt = result.ExpiresAt;
-            StatusText.Text = result.CanWrite
-                ? result.Mode == "trial" ? $"دوره آزمایشی فعال است؛ {result.DaysRemaining} روز باقی‌مانده."
-                    : "مجوز زروان فعال است."
-                : "مجوز ویرایش فعال نیست؛ برنامه در حالت فقط‌خواندنی است.";
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                if (!_licenseCanWrite && _activeDesktopModule != "تنظیمات")
-                    ShowDesktopModule(_activeDesktopModule);
-            });
-            if (result.AccountState != "active")
-                status.Text = "حساب زروان: " +
-                    (result.AccountState == "registration_required" || result.AccountState == "provisional"
-                        ? "ثبت‌نام دستگاه تکمیل نشده است"
-                        : "وضعیت حساب: " + result.AccountState);
-            else if (result.CanWrite && result.Mode == "trial")
-                status.Text = $"دوره آزمایشی فعال · {result.DaysRemaining} روز باقی‌مانده";
-            else if (result.CanWrite && result.Mode == "subscription")
-                status.Text = $"اشتراک فعال · {result.DaysRemaining} روز باقی‌مانده";
-            else if (result.CanWrite)
-                status.Text = $"مجوز فعال · {result.ActiveLicenses} مجوز";
-            else if (result.Mode == "read_only")
-                status.Text = "دوره آزمایشی پایان یافته؛ برنامه در حالت فقط‌خواندنی است.";
-            else if (result.TrialAvailable)
-                status.Text = "دوره آزمایشی ۴۵ روزه آماده فعال‌سازی است.";
-            else
-                status.Text = "حساب تأییدشده؛ برای ادامه استفاده اشتراک تهیه کنید.";
-        }
-        catch (Exception ex)
-        {
-            status.Text = "استعلام مجوز سرور ناموفق بود";
-            StartupDiagnostics.Log("Account license verification unavailable: " + ex.Message);
-        }
-    }
+    private readonly System.Threading.SemaphoreSlim _licenseRefreshGate = new(1, 1);
 
-
-    private bool _licenseRefreshRunning;
-    private async Task RefreshLicensePolicyAsync()
+    private async Task<ZurvanAuthClient.LicenseStatus> ResolveEffectiveLicenseAsync()
     {
-        if (_licenseRefreshRunning) return;
-        _licenseRefreshRunning = true;
-        try
+        // Paid and special account entitlements must remain independent of
+        // the anonymous trial endpoint, including during a trial outage.
+        if (_authClient.SignedInEmail is not null)
         {
+            var account = await _authClient.ReadLicenseStatusAsync();
+            if (account.CanWrite && account.Mode != "trial") return account;
+            if (account.AccountState is not ("active" or "registration_required" or "provisional"))
+                return account;
             var device = await _authClient.ReadDeviceTrialAsync();
-            var result = device;
-            if (_authClient.SignedInEmail is not null)
+            if (device.CanWrite && (account.TrialAvailable ||
+                account.AccountState == "registration_required" ||
+                account.LicenseAccountState == "not_found"))
             {
-                result = await _authClient.ReadLicenseStatusAsync();
-                if (result.TrialAvailable && device.CanWrite)
+                try
                 {
                     using var started = await _authClient.StartTrialAsync();
-                    result = await _authClient.ReadLicenseStatusAsync();
                 }
-                if (result.Mode == "trial" && (!device.CanWrite || device.DaysRemaining < result.DaysRemaining))
-                    result = device with { CanWrite = device.CanWrite && result.CanWrite };
-                else if (result.AccountState is "registration_required" or "provisional")
-                    result = device;
+                catch (Exception ex)
+                {
+                    StartupDiagnostics.Log("Account trial link unavailable: " + ex.Message);
+                }
+                account = await _authClient.ReadLicenseStatusAsync();
+                if (account.CanWrite && account.Mode != "trial") return account;
             }
+            if (account.Mode == "trial" && account.CanWrite && device.CanWrite)
+                return account.DaysRemaining <= device.DaysRemaining ? account : device;
+            if (account.AccountState is "registration_required" or "provisional")
+                return device;
+            return account with { CanWrite = false };
+        }
+        return await _authClient.ReadDeviceTrialAsync();
+    }
+
+    private async Task ApplyEffectiveLicenseAsync(TextBlock? profile = null)
+    {
+        await _licenseRefreshGate.WaitAsync();
+        try
+        {
+            var email = _authClient.SignedInEmail;
+            var result = await ResolveEffectiveLicenseAsync();
+            if (!string.Equals(email, _authClient.SignedInEmail, StringComparison.Ordinal))
+                return; // Never apply an entitlement fetched for a previous session.
             _licenseCanWrite = result.CanWrite;
             _licenseMode = result.Mode;
             _licenseExpiresAt = result.ExpiresAt;
-            StatusText.Text = result.CanWrite
+            var message = result.CanWrite
                 ? result.Mode == "trial" ? $"دوره آزمایشی فعال · {result.DaysRemaining} روز باقی‌مانده" : "مجوز زروان فعال است."
                 : "مجوز ویرایش فعال نیست؛ برنامه در حالت فقط‌خواندنی است.";
+            StatusText.Text = message;
+            if (profile is not null) profile.Text = message;
             if (_activeDesktopModule != "تنظیمات") ShowDesktopModule(_activeDesktopModule);
         }
         catch (Exception ex)
         {
             _licenseCanWrite = false;
             _licenseMode = "verification_unavailable";
+            _licenseExpiresAt = null;
+            const string message = "استعلام مجوز سرور ناموفق بود؛ برنامه فقط‌خواندنی است.";
+            StatusText.Text = message;
+            if (profile is not null) profile.Text = message;
             StartupDiagnostics.Log("License policy refresh failed: " + ex.Message);
             if (_activeDesktopModule != "تنظیمات") ShowDesktopModule(_activeDesktopModule);
         }
-        finally { _licenseRefreshRunning = false; }
+        finally { _licenseRefreshGate.Release(); }
     }
+
+    private Task LoadSupabaseLicenseStatusAsync(TextBlock status) => ApplyEffectiveLicenseAsync(status);
+    private Task RefreshLicensePolicyAsync() => ApplyEffectiveLicenseAsync();
 
     private void SetWriteControlsEnabled(DependencyObject? node, bool enabled)
     {
