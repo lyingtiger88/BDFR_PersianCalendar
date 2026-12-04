@@ -131,6 +131,10 @@ internal class ZurvanKanbanStore(context: Context) {
         require(newCards.all { card -> card.customFieldTypes.all { (key, type) ->
             key in card.customFields && type in setOf("text", "number", "date", "boolean")
         } }) { "نوع فیلد سفارشی نامعتبر است." }
+        require(newCards.all { card -> card.checklists.size <= 20 &&
+            card.checklists.all { group -> group.name.isNotBlank() && group.name.length <= 80 && group.items.size <= 200 &&
+                group.items.all { it.text.isNotBlank() && it.text.length <= 300 } }
+        }) { "ساختار چک‌لیست‌های کارت معتبر نیست." }
         boards = newBoards
         lanes = newLanes
         cards = newCards
