@@ -69,6 +69,24 @@ public sealed class PictureService(ThemeService themeService)
         return Path.Combine(EventPicturesRoot, "default.svg");
     }
 
+    public CalendarSystemKind? ResolveOccasionCalendar(Occasion occasion)
+    {
+        if (occasion.CalendarSystem is { } calendar) return calendar;
+        var title = NormalizeOccasionText(occasion.Title ?? string.Empty);
+        foreach (var entry in GetOccasionPictureMap())
+        {
+            if (!title.Contains(entry.NormalizedPattern, StringComparison.OrdinalIgnoreCase)) continue;
+            return Path.GetFileName(Path.GetDirectoryName(entry.PicturePath)) switch
+            {
+                "persian" => CalendarSystemKind.Persian,
+                "hijri" => CalendarSystemKind.Hijri,
+                "gregorian" => CalendarSystemKind.Gregorian,
+                _ => null
+            };
+        }
+        return null;
+    }
+
     public void ReloadOccasionPictureMappings()
     {
         lock (_occasionMapLock)
