@@ -12,6 +12,7 @@ import java.io.File
 internal data class ZBoard(val id: String, val name: String)
 internal data class ZLane(val id: String, val board: String, val name: String, val order: Int, val color: String = "")
 internal data class ZTask(val text: String, val done: Boolean)
+internal data class ZChecklist(val name: String, val items: List<ZTask> = emptyList())
 internal data class ZAttachment(val id: String, val name: String, val path: String, val bytes: Long)
 internal data class ZActivity(val at: String, val action: String, val detail: String)
 internal data class ZCard(
@@ -22,7 +23,8 @@ internal data class ZCard(
     val attachments: List<ZAttachment> = emptyList(), val activity: List<ZActivity> = emptyList(),
     val customFields: Map<String, String> = emptyMap(), val cardType: String = "task",
     val start: String = "", val coverAttachmentId: String = "", val cardColor: String = "",
-    val completedAt: String = "", val customFieldTypes: Map<String, String> = emptyMap()
+    val completedAt: String = "", val customFieldTypes: Map<String, String> = emptyMap(),
+    val checklists: List<ZChecklist> = emptyList()
 )
 
 internal class ZurvanKanbanStore(context: Context) {
@@ -73,6 +75,19 @@ internal class ZurvanKanbanStore(context: Context) {
         val newCards = (0 until c.length()).map { c.getJSONObject(it).let { o ->
             val tasks = o.optJSONArray("tasks") ?: JSONArray()
             val comments = o.optJSONArray("comments") ?: JSONArray()
+            val checklistJson = o.optJSONArray("checklists")
+            val parsedChecklists = checklistJson?.let { groups ->
+                (0 until groups.length()).map { groupIndex ->
+                    val group = groups.getJSONObject(groupIndex)
+                    val items = group.optJSONArray("items") ?: JSONArray()
+                    ZChecklist(group.optString("name", "چک‌لیست").take(80),
+                        (0 until items.length()).map { itemIndex ->
+                            items.getJSONObject(itemIndex).let { item ->
+                                ZTask(item.getString("text"), item.optBoolean("done"))
+                            }
+                        })
+                }
+            } ?: emptyList()
             ZCard(o.getString("id"), o.getString("lane"), o.getString("title"),
                 o.optString("description"), o.optString("label"), o.optString("due"),
                 (0 until tasks.length()).map { j -> tasks.getJSONObject(j).let { t ->
@@ -97,7 +112,11 @@ internal class ZurvanKanbanStore(context: Context) {
                 o.optString("coverAttachmentId"), o.optString("cardColor"), o.optString("completedAt"),
                 o.optJSONObject("customFieldTypes")?.let { fields ->
                     fields.keys().asSequence().associateWith { key -> fields.optString(key, "text") }
-                } ?: emptyMap())
+                } ?: emptyMap(), parsedChecklists.ifEmpty {
+                    if (tasks.length() > 0) listOf(ZChecklist("چک‌لیست",
+                        (0 until tasks.length()).map { j -> tasks.getJSONObject(j).let { ZTask(it.getString("text"), it.optBoolean("done")) } }))
+                    else emptyList()
+                })
         } }
         require(newBoards.map { it.id }.distinct().size == newBoards.size) { "شناسه پروژه تکراری است." }
         require(newLanes.map { it.id }.distinct().size == newLanes.size) { "شناسه ستون تکراری است." }
@@ -176,7 +195,14 @@ internal class ZurvanKanbanStore(context: Context) {
                 .put("customFieldTypes", JSONObject().apply { card.customFieldTypes.forEach { (key, value) -> put(key, value) } })
                 .put("cardType", card.cardType).put("start", card.start)
                 .put("coverAttachmentId", card.coverAttachmentId).put("cardColor", card.cardColor)
-                .put("completedAt", card.completedAt))
+                 .put("completedAt", card.completedAt)
+                .put("checklists", JSONArray().apply {
+                    card.checklists.forEach { group ->
+                        put(JSONObject().put("name", group.name).put("items", JSONArray().apply {
+                            group.items.forEach { item -> put(JSONObject().put("text", item.text).put("done", item.done)) }
+                        }))
+                    }
+                }))
         }
         val newData = JSONObject().put("boards", b).put("lanes", l).put("cards", c).toString()
         val oldData = prefs.getString("data", "{}") ?: "{}"
