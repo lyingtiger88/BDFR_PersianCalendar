@@ -107,13 +107,29 @@ internal class ZurvanXpClient(context: Context) {
     }
 
     suspend fun refreshEntitlement(): Boolean = withContext(Dispatchers.IO) {
-        runCatching { refreshDeviceTrial() }
-        val response = licenseStatus()
+        val device = runCatching { refreshDeviceTrial() }.getOrNull()
+        val token = accessToken() ?: return@withContext false
+        val fingerprint = ZurvanTrialPolicy.fingerprint(storageContext)
+        var response = licenseStatus()
+        // The device clock must exist before the verified account can claim its
+        // remaining trial. Never issue a new trial on a failed device refresh.
+        if (device != null && device.optBoolean("can_write") &&
+            (response?.optBoolean("trial_available") == true ||
+                response?.optString("account_state") == "registration_required" ||
+                response?.optString("license_account_state") == "not_found")) {
+            runCatching {
+                call("/functions/v1/zurvan-license-start-trial",
+                    JSONObject().put("key_fingerprint", fingerprint), token)
+            }
+            response = licenseStatus()
+        }
         if (response?.optString("mode") == "trial") {
-            val expiry = runCatching { java.time.Instant.parse(response.optString("expires_at")).toEpochMilli() }.getOrNull()
+            val expiry = response?.optString("expires_at")?.let { value ->
+                runCatching { java.time.Instant.parse(value).toEpochMilli() }.getOrNull()
+            }
             if (expiry != null) ZurvanTrialPolicy.retainServerExpiry(storageContext, expiry)
         }
-        val granted = response?.optBoolean("can_write", false) == true &&
+        val granted = response != null && response.optBoolean("can_write", false) &&
             (response.optString("mode") != "trial" || ZurvanTrialPolicy.evaluate(storageContext).trialActive)
         ZurvanAccountEntitlement.canWrite = granted
         ZurvanAccountEntitlement.mode = response?.optString("mode") ?: "read_only"
