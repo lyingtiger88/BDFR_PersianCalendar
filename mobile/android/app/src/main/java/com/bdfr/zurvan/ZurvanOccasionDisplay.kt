@@ -31,11 +31,21 @@ object ZurvanOccasionDisplay {
                 PAHLAVI -> pahlavi
                 HIJRI -> hijri
                 GREGORIAN -> gregorian
-                else -> persian
+                PERSIAN -> persian
+                else -> true
             }
         }
         fun includesOfficial(item: OfficialAnnualOccasion): Boolean =
-            enabled && if ("religious" in item.categories) hijri else persian
+            enabled && when {
+                "pahlavi" in item.categories -> pahlavi
+                "nowruz" in item.categories -> persian
+                "religious" in item.categories && "national" !in item.categories && "international" !in item.categories -> hijri
+                "international" in item.categories && "religious" !in item.categories && "national" !in item.categories -> gregorian
+                "gregorian" in item.categories -> gregorian
+                "hijri" in item.categories -> hijri
+                "persian" in item.categories || ("national" in item.categories && "religious" !in item.categories) -> persian
+                else -> true
+            }
     }
 
     fun current(context: Context): Selection {
