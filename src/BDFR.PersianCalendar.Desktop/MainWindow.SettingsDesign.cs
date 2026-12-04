@@ -1184,9 +1184,7 @@ public sealed partial class MainWindow
     {
         try
         {
-            await _repository.ReplaceOccasionsForYearAsync(
-                _occasionSource.Name, _selected.Year,
-                await _occasionSource.GetYearAsync(_selected.Year));
+            await EnsureYearOccasionsAsync(_selected.Year);
             await LoadSelectedDayAsync();
             await LoadCalendarCellOccasionsAsync(_year, _month);
             StatusText.Text = "مناسبت‌های سال به‌روز شدند.";
