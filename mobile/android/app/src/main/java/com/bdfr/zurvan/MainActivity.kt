@@ -3281,13 +3281,6 @@ private fun SettingsScreen(
                         }
                     }
                 }
-                Text(title, Modifier.weight(1f))
-                        Switch(
-                            checked = enabled,
-                            onCheckedChange = { viewModel.setCalendarVisibility(slot, it) }
-                        )
-                    }
-                }
                 Text(
                     "تقویم اصلی همیشه نمایش داده می‌شود. این گزینه‌ها فقط نمایش تاریخ فرعی را تغییر می‌دهند.",
                     style = MaterialTheme.typography.bodySmall,
