@@ -233,9 +233,15 @@ class AndroidLocalRepository(
             }
         }.take(3)
 
+        val previous = _uiPreferences.value
+        val visibility = previous.calendarOrder.zip(
+            listOf(true, previous.showSecondaryCalendar, previous.showTertiaryCalendar)
+        ).toMap()
         saveUiPreferences(
-            _uiPreferences.value.copy(
-                calendarOrder = normalized
+            previous.copy(
+                calendarOrder = normalized,
+                showSecondaryCalendar = visibility[normalized[1]] ?: true,
+                showTertiaryCalendar = visibility[normalized[2]] ?: true
             )
         )
     }
