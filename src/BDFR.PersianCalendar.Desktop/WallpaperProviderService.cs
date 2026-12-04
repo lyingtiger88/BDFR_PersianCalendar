@@ -1,3 +1,5 @@
+using Windows.Graphics.Imaging;
+using Windows.Storage;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -205,6 +207,21 @@ public sealed class WallpaperProviderService
         return new WallpaperSearchResult(items, currentPage, totalPages);
     }
 
+    private static async Task ValidateDownloadedImageAsync(string path, CancellationToken cancellationToken)
+    {
+        var file = await StorageFile.GetFileFromPathAsync(Path.GetFullPath(path));
+        using var stream = await file.OpenAsync(FileAccessMode.Read);
+        cancellationToken.ThrowIfCancellationRequested();
+        var decoder = await BitmapDecoder.CreateAsync(stream);
+        var width = decoder.PixelWidth;
+        var height = decoder.PixelHeight;
+        if (width == 0 || height == 0 || width > 30000 || height > 30000 ||
+            (long)width * height > 180_000_000)
+            throw new InvalidDataException("ابعاد تصویر دانلودشده معتبر یا ایمن نیست.");
+        if (decoder.FrameCount == 0)
+            throw new InvalidDataException("فایل دریافتی فریم تصویری معتبری ندارد.");
+    }
+
     public async Task<string> DownloadAsync(
         WallpaperItem item,
         CancellationToken cancellationToken = default,
@@ -247,9 +264,19 @@ public sealed class WallpaperProviderService
         foreach (var type in new[] { ".jpg", ".jpeg", ".png", ".webp" })
             if (File.Exists(targetPrefix + type) && new FileInfo(targetPrefix + type).Length >= 1024)
             {
-                var existingLength = new FileInfo(targetPrefix + type).Length;
-                progress?.Report((existingLength, existingLength));
-                return targetPrefix + type;
+                try
+                {
+                    await ValidateDownloadedImageAsync(targetPrefix + type, cancellationToken);
+                    var existingLength = new FileInfo(targetPrefix + type).Length;
+                    progress?.Report((existingLength, existingLength));
+                    return targetPrefix + type;
+                }
+                catch (Exception ex) when (ex is InvalidDataException or IOException or
+                    UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+                {
+                    StartupDiagnostics.Log("Cached wallpaper is invalid; downloading a fresh copy: " + ex);
+                    try { File.Delete(targetPrefix + type); } catch (Exception deleteEx) { StartupDiagnostics.Log("Invalid cached wallpaper cleanup failed: " + deleteEx); }
+                }
             }
 
         using var response = await Client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
@@ -300,6 +327,8 @@ public sealed class WallpaperProviderService
                 (expectedLength is long expected && info.Length != expected))
                 throw new InvalidDataException("فایل دریافت‌شده معتبر نیست.");
 
+            await ValidateDownloadedImageAsync(temporary, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             File.Move(temporary, target, true);
             var metadata = new
             {
