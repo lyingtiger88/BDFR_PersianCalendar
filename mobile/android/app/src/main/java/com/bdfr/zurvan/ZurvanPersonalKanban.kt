@@ -36,6 +36,16 @@ import androidx.compose.ui.graphics.Color
 import kotlin.math.roundToInt
 import kotlin.math.abs
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+
+/** Coordinates of visible drop zones; used instead of estimating a column from drag distance. */
+private class KanbanDragTargets {
+    val lanes = mutableStateMapOf<String, Rect>()
+    val cards = mutableStateMapOf<String, Rect>()
+}
 
 /** Independent PLANKA-like board UI; user-created projects start completely empty. */
 @Composable
@@ -202,6 +212,7 @@ private fun PersonalKanbanBoard(store: ZurvanKanbanStore, board: ZBoard, onBack:
     var showArchive by remember { mutableStateOf(false) }
     var priorityFilter by remember { mutableStateOf("all") }
     val lanes = store.lanes.filter { it.board == board.id }.sortedBy { it.order }
+    val dropTargets = remember(board.id) { KanbanDragTargets() }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, "بازگشت") }
@@ -225,7 +236,7 @@ private fun PersonalKanbanBoard(store: ZurvanKanbanStore, board: ZBoard, onBack:
             modifier = Modifier.fillMaxWidth(), singleLine = true,
             placeholder = { Text("جستجوی کارت‌ها") },
             leadingIcon = { Icon(Icons.Outlined.Search, null) })
-        Text("کارت را لمس و نگه‌دار، سپس برای انتقال به ستون دیگر افقی و برای تغییر ترتیب عمودی بکش.",
+        Text("کارت یا دستگیره ⠿ ستون را نگه‌دار و به موقعیت دلخواه بکش؛ رهاکردن، ترتیب جدید را ذخیره می‌کند.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -249,7 +260,7 @@ private fun PersonalKanbanBoard(store: ZurvanKanbanStore, board: ZBoard, onBack:
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             lanes.forEach { lane ->
                 PersonalKanbanLane(store, lane, lanes, query, showArchive, priorityFilter,
-                    modifier = Modifier.width(276.dp).fillMaxHeight())
+                    modifier = Modifier.width(276.dp).fillMaxHeight(), targets = dropTargets)
             }
             OutlinedCard(onClick = { addLane = true }, modifier = Modifier.width(245.dp)) {
                 Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -275,7 +286,8 @@ private fun PersonalKanbanBoard(store: ZurvanKanbanStore, board: ZBoard, onBack:
 @Composable
 private fun PersonalKanbanLane(
     store: ZurvanKanbanStore, lane: ZLane, lanes: List<ZLane>, query: String,
-    showArchive: Boolean, priorityFilter: String, modifier: Modifier
+    showArchive: Boolean, priorityFilter: String, modifier: Modifier,
+    targets: KanbanDragTargets
 ) {
     var add by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
@@ -294,12 +306,38 @@ private fun PersonalKanbanLane(
                     key.contains(query, ignoreCase = true) || value.contains(query, ignoreCase = true)
                 })
     }.sortedBy { it.order }
-    Surface(modifier, shape = RoundedCornerShape(10.dp),
+    Surface(modifier.onGloballyPositioned {
+        targets.lanes[lane.id] = it.boundsInRoot()
+    }, shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surfaceVariant) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Surface(color = kanbanLaneTint(lane.name),
                 shape = RoundedCornerShape(8.dp)) {
                 Row(Modifier.padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                var handleRect by remember(lane.id) { mutableStateOf(Rect.Zero) }
+                var lanePointer by remember(lane.id) { mutableStateOf(Offset.Zero) }
+                val handleDrag = Modifier
+                    .onGloballyPositioned { handleRect = it.boundsInRoot() }
+                    .pointerInput(lane.id, lanes) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { local -> lanePointer = handleRect.topLeft + local },
+                            onDrag = { change, delta ->
+                                change.consume()
+                                lanePointer += delta
+                            },
+                            onDragEnd = {
+                                val destination = targets.lanes.entries.firstOrNull {
+                                    it.key != lane.id && it.value.contains(lanePointer)
+                                }?.key
+                                if (destination != null)
+                                    store.placeLaneBefore(lane.board, lane.id, destination)
+                            },
+                            onDragCancel = {}
+                        )
+                    }
+                Icon(Icons.Outlined.DragIndicator, "جابجایی ستون",
+                    modifier = handleDrag.size(34.dp).padding(5.dp),
+                    tint = Color(0xFF26364A))
                 Text(lane.name, Modifier.weight(1f), fontWeight = FontWeight.Bold,
                     color = Color(0xFF26364A))
                 Text(cards.size.toString(), style = MaterialTheme.typography.labelSmall)
@@ -320,7 +358,9 @@ private fun PersonalKanbanLane(
             }
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                cards.forEach { card -> PersonalKanbanCard(store, card, lanes) }
+                cards.forEach { card ->
+                    PersonalKanbanCard(store, card, lanes, targets, !showArchive)
+                }
             }
             if (!showArchive) TextButton(onClick = { add = true }) {
                 Icon(Icons.Outlined.Add, null); Text("افزودن کارت")
@@ -380,24 +420,32 @@ private val kanbanCardPalette = listOf(
 )
 
 @Composable
-private fun PersonalKanbanCard(store: ZurvanKanbanStore, card: ZCard, lanes: List<ZLane>) {
+private fun PersonalKanbanCard(store: ZurvanKanbanStore, card: ZCard, lanes: List<ZLane>,
+                               targets: KanbanDragTargets, allowDrag: Boolean) {
     var open by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val cover = remember(card.attachments, card.coverAttachmentId) { kanbanCoverImage(context, card) }
     var drag by remember(card.id) { mutableFloatStateOf(0f) }
     var dragY by remember(card.id) { mutableFloatStateOf(0f) }
-    val gesture = Modifier.pointerInput(card.id, card.lane, lanes) {
+    var pointer by remember(card.id) { mutableStateOf(Offset.Zero) }
+    var cardRect by remember(card.id) { mutableStateOf(Rect.Zero) }
+    val gesture = if (!allowDrag) Modifier else Modifier.pointerInput(card.id, card.lane, lanes) {
         detectDragGesturesAfterLongPress(
+            onDragStart = { local ->
+                pointer = cardRect.topLeft + local
+            },
             onDragEnd = {
-                val index = lanes.indexOfFirst { it.id == card.lane }
-                if (index >= 0 && abs(drag) > 85.dp.toPx()) {
-                    val steps = (abs(drag) / 276.dp.toPx()).roundToInt().coerceAtLeast(1)
-                    val target = (index + if (drag < 0f) steps else -steps)
-                        .coerceIn(0, lanes.lastIndex)
-                    if (target != index) store.moveCard(card.id, lanes[target].id)
-                } else if (abs(dragY) > 55.dp.toPx()) {
-                    val steps = (abs(dragY) / 95.dp.toPx()).roundToInt().coerceIn(1, 10)
-                    repeat(steps) { store.reorderCard(card.id, if (dragY > 0f) 1 else -1) }
+                val targetLane = targets.lanes.entries.firstOrNull {
+                    it.value.contains(pointer)
+                }?.key
+                if (targetLane != null) {
+                    val beforeCard = targets.cards.entries.firstOrNull {
+                        it.key != card.id &&
+                            store.cards.any { other -> other.id == it.key &&
+                                other.lane == targetLane && !other.archived } &&
+                            it.value.contains(pointer)
+                    }?.key
+                    store.placeCard(card.id, targetLane, beforeCard)
                 }
                 drag = 0f
                 dragY = 0f
@@ -405,15 +453,20 @@ private fun PersonalKanbanCard(store: ZurvanKanbanStore, card: ZCard, lanes: Lis
             onDragCancel = { drag = 0f; dragY = 0f },
             onDrag = { change, delta ->
                 change.consume()
+                pointer += delta
                 drag += delta.x
                 dragY += delta.y
             }
         )
     }
     ElevatedCard(onClick = { open = true },
-        modifier = Modifier.fillMaxWidth().offset {
-            IntOffset(drag.roundToInt(), dragY.roundToInt())
-        }.then(gesture),
+        modifier = Modifier.fillMaxWidth()
+            .onGloballyPositioned {
+                cardRect = it.boundsInRoot()
+                targets.cards[card.id] = cardRect
+            }
+            .offset { IntOffset(drag.roundToInt(), dragY.roundToInt()) }
+            .then(gesture),
         colors = CardDefaults.elevatedCardColors(
             containerColor = if (abs(drag) + abs(dragY) > 4f)
                 MaterialTheme.colorScheme.primaryContainer else if (card.cardColor.isNotBlank())
