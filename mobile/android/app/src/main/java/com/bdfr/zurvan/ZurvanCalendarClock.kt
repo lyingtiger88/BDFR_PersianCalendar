@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -210,5 +209,4 @@ private fun AnalogClockFace(frame: ZurvanAnalogFrame, numeralStyle: ZurvanNumera
                 hand((now.second + now.nano / 1_000_000_000.0) * 6.0, r * .64f, 1.2.dp.toPx(), accent)
                 drawCircle(accent, 4.dp.toPx(), c)
             }
-}
 }
