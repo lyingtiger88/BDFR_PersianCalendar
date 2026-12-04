@@ -42,7 +42,7 @@ internal object ZurvanTrialPolicy {
         val editor = prefs.edit().putLong(LAST_SEEN_AT, maxOf(now, lastSeen))
         if (rollbackDetected) editor.putBoolean(CLOCK_ROLLBACK, true)
         editor.commit()
-        val expiry = started + TimeUnit.DAYS.toMillis(TRIAL_DAYS)
+        val expiry = minOf(started + TimeUnit.DAYS.toMillis(TRIAL_DAYS), prefs.getLong("server_trial_expiry", Long.MAX_VALUE))
         val trialActive = !rollbackDetected && now < expiry
         val activation = app.getSharedPreferences("zurvan_license", Context.MODE_PRIVATE)
             .getString("activation_code", null)
@@ -51,9 +51,16 @@ internal object ZurvanTrialPolicy {
             canWrite = paid || trialActive,
             trialActive = trialActive && !paid,
             trialExpired = !paid && !trialActive,
-            daysRemaining = if (trialActive) TimeUnit.MILLISECONDS.toDays(expiry - now).toInt().coerceAtLeast(1) else 0,
+            daysRemaining = if (trialActive) ((expiry - now + TimeUnit.DAYS.toMillis(1) - 1) / TimeUnit.DAYS.toMillis(1)).toInt().coerceAtLeast(1) else 0,
             expiresAtMillis = expiry
         )
+    }
+
+    @Synchronized
+    fun retainServerExpiry(context: Context, expiresAt: Long) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (expiresAt > 0L) prefs.edit().putLong("server_trial_expiry",
+            minOf(expiresAt, prefs.getLong("server_trial_expiry", Long.MAX_VALUE))).commit()
     }
 
     fun canWrite(context: Context): Boolean = evaluate(context).canWrite || ZurvanAccountEntitlement.canWrite
