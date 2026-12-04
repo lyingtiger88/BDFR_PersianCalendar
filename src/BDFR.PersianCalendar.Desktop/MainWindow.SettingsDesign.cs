@@ -1020,42 +1020,64 @@ public sealed partial class MainWindow
         AddSettingsAction(contents, "مناسبت‌ها", "نمایش مناسبت‌های ثبت‌شده و رسمی",
             "بازکردن مناسبت‌ها", () => ShowDesktopModule("مناسبت‌ها"), "\uE787");
 
-        // Quick controls in the modern Calendar Settings page. The legacy
-        // three-slot ordering UI remains the source of truth for priority.
-        var currentPriority = GetCalendarOrderKeys();
-        var primaryPicker = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-        foreach (var key in new[] { "persian", "hijri", "gregorian" })
-            primaryPicker.Items.Add(new ComboBoxItem { Content = CalendarDisplayName(key), Tag = key });
-        primaryPicker.SelectedIndex = Math.Max(0, Array.IndexOf(
-            new[] { "persian", "hijri", "gregorian" }, currentPriority[0]));
-        primaryPicker.SelectionChanged += (_, _) =>
+        var calendarList = new ListView
         {
-            if (primaryPicker.SelectedItem is not ComboBoxItem item || item.Tag is not string key) return;
-            var order = GetCalendarOrderKeys().ToList();
-            order.Remove(key);
-            order.Insert(0, key);
-            SaveCalendarOrder(order);
+            CanReorderItems = true, AllowDrop = true, CanDragItems = true,
+            SelectionMode = ListViewSelectionMode.None,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        var visibility = new Dictionary<string, bool>();
+        var initialOrder = GetCalendarOrderKeys();
+        visibility[initialOrder[0]] = true;
+        visibility[initialOrder[1]] = _settings.ShowSecondaryCalendar;
+        visibility[initialOrder[2]] = _settings.ShowTertiaryCalendar;
+        var items = new System.Collections.ObjectModel.ObservableCollection<string>(initialOrder);
+        calendarList.ItemsSource = items;
+        var controls = new StackPanel { Spacing = 6 };
+        void RefreshCalendarVisibility()
+        {
+            controls.Children.Clear();
+            for (var i = 0; i < items.Count; i++)
+            {
+                var key = items[i];
+                var primary = i == 0;
+                var toggle = new ToggleSwitch
+                {
+                    Header = CalendarDisplayName(key) + (primary ? " (اصلی)" : ""),
+                    IsOn = primary || visibility[key], IsEnabled = !primary
+                };
+                toggle.Toggled += (_, _) =>
+                {
+                    visibility[key] = toggle.IsOn;
+                    _settings.ShowSecondaryCalendar = visibility[items[1]];
+                    _settings.ShowTertiaryCalendar = visibility[items[2]];
+                    _settingsService.Save(_settings);
+                    BuildCalendar();
+                    ApplySelectedDateCalendarOrder();
+                };
+                controls.Children.Add(toggle);
+            }
+        }
+        calendarList.DragItemsCompleted += (_, _) =>
+        {
+            if (items.Count != 3) return;
+            visibility[items[0]] = true;
+            _settings.ShowSecondaryCalendar = visibility[items[1]];
+            _settings.ShowTertiaryCalendar = visibility[items[2]];
+            SaveCalendarOrder(items.ToList());
+            RefreshCalendarVisibility();
             BuildCalendar();
             ApplySelectedDateCalendarOrder();
         };
-        contents.Children.Add(SettingsOptionRow("تقویم اصلی", "شمسی، قمری یا میلادی به عنوان تاریخ بزرگ کارت روز", primaryPicker, "\uE787"));
-
-        void AddSecondaryVisibilitySwitch(string title, bool initial, Action<bool> apply)
+        calendarList.ItemTemplate = null;
+        calendarList.ContainerContentChanging += (_, args) =>
         {
-            var toggle = new ToggleSwitch { Header = title, IsOn = initial };
-            toggle.Toggled += (_, _) =>
-            {
-                apply(toggle.IsOn);
-                _settingsService.Save(_settings);
-                BuildCalendar();
-                ApplySelectedDateCalendarOrder();
-            };
-            contents.Children.Add(toggle);
-        }
-        AddSecondaryVisibilitySwitch("نمایش تقویم دوم", _settings.ShowSecondaryCalendar,
-            enabled => _settings.ShowSecondaryCalendar = enabled);
-        AddSecondaryVisibilitySwitch("نمایش تقویم سوم", _settings.ShowTertiaryCalendar,
-            enabled => _settings.ShowTertiaryCalendar = enabled);
+            if (!args.InRecycleQueue && args.Item is string key)
+                args.ItemContainer.Content = "☰  " + CalendarDisplayName(key);
+        };
+        contents.Children.Add(calendarList);
+        contents.Children.Add(controls);
+        RefreshCalendarVisibility();
         contents.Children.Add(new TextBlock
         {
             Text = "تقویم اصلی همیشه فعال است. غیرفعال‌کردن تقویم فرعی فقط بر نمایش اثر دارد، نه مناسبت‌ها و تاریخ‌های ذخیره‌شده.",
