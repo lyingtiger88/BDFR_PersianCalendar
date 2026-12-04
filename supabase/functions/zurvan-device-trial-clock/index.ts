@@ -11,13 +11,19 @@ Deno.serve(async req=>{
  let body;
  try{const raw=await req.text();if(raw.length>1024)return reply(413,{error:"payload_too_large"});body=JSON.parse(raw);}catch{return reply(400,{error:"invalid_json"});}
  if(!body||typeof body.key_fingerprint!=="string"||!/^[a-f0-9]{64}$/.test(body.key_fingerprint))return reply(400,{error:"invalid_device_identity"});
- let previous=null;
- if(body.previous_expiry!=null){
-  if(typeof body.previous_expiry!=="string"||!Number.isFinite(Date.parse(body.previous_expiry)))return reply(400,{error:"invalid_expiry"});
-  previous=new Date(body.previous_expiry).toISOString();
- }
  const db=createClient(url,key,{auth:{persistSession:false}});
- const {data,error}=await db.rpc("zurvan_device_trial_status",{p_fingerprint:body.key_fingerprint,p_previous_expiry:previous});
+ // Do not let an unauthenticated caller create arbitrary clock rows or shorten
+ // another device's trial by supplying a forged previous_expiry.
+ const {data:claim,error:claimError}=await db.from("zurvan_trial_devices")
+  .select("fingerprint").eq("fingerprint",body.key_fingerprint).maybeSingle();
+ if(claimError){console.error("device trial claim lookup",claimError.code);return reply(503,{error:"trial_unavailable"});}
+ if(!claim){
+  return reply(200,{status:"not_started",can_write:false,trial_available:true,
+   expires_at:null,days_remaining:0,checked_at:new Date().toISOString()});
+ }
+ const {data,error}=await db.rpc("zurvan_device_trial_status",{
+  p_fingerprint:body.key_fingerprint,p_previous_expiry:null
+ });
  if(error){console.error("device trial clock",error.code);return reply(503,{error:"trial_unavailable"});}
- return reply(200,data);
+ return reply(200,{...data,trial_available:false});
 });
