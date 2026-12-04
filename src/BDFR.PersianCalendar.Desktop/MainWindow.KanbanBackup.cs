@@ -17,6 +17,22 @@ public sealed partial class MainWindow
     private const int KanbanBackupManifestLimit = 8_000_000;
     private const int KanbanBackupEntryLimit = 501;
 
+    private static async Task<long> CopyLimitedAsync(Stream input, Stream output, long limit, Func<int, bool>? acceptChunk = null)
+    {
+        var buffer = new byte[81920];
+        long total = 0;
+        while (true)
+        {
+            var read = await input.ReadAsync(buffer.AsMemory(0, buffer.Length));
+            if (read == 0) break;
+            total += read;
+            if (total > limit || (acceptChunk is not null && !acceptChunk(read)))
+                throw new InvalidDataException("محتوای استخراج‌شده از حد مجاز عبور کرد.");
+            await output.WriteAsync(buffer.AsMemory(0, read));
+        }
+        return total;
+    }
+
     private async Task ExportDesktopKanbanBackupAsync(DesktopKanbanData data)
     {
         var picker = new FileSavePicker();
@@ -117,7 +133,7 @@ public sealed partial class MainWindow
                             throw new InvalidDataException("فایل اطلاعات تکراری یا بیش از حد بزرگ است.");
                         await using var input = entry.Open();
                         using var memory = new MemoryStream();
-                        await input.CopyToAsync(memory);
+                        await CopyLimitedAsync(input, memory, KanbanBackupManifestLimit);
                         if (memory.Length > KanbanBackupManifestLimit) throw new InvalidDataException("Manifest بیش از حد بزرگ است.");
                         using var json = JsonDocument.Parse(memory.ToArray());
                         if (json.RootElement.GetProperty("format").GetString() != "zurvan-personal-kanban-v1")
@@ -139,7 +155,11 @@ public sealed partial class MainWindow
                         var temp = Path.Combine(staging, Guid.NewGuid().ToString("N"));
                         await using var input = entry.Open();
                         await using var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                        await input.CopyToAsync(output);
+                        await CopyLimitedAsync(input, output, KanbanBackupSingleFileLimit, read =>
+                        {
+                            total += read;
+                            return total <= KanbanBackupTotalLimit;
+                        });
                         if (output.Length != entry.Length || output.Length > KanbanBackupSingleFileLimit)
                             throw new InvalidDataException("اندازه واقعی پیوست با اطلاعات ZIP مطابقت ندارد.");
                         staged.Add(entry.FullName, temp);
