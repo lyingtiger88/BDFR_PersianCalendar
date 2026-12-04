@@ -168,69 +168,182 @@ public sealed partial class MainWindow
         uint.TryParse(color.AsSpan(1), System.Globalization.NumberStyles.HexNumber,
             System.Globalization.CultureInfo.InvariantCulture, out _);
 
-    private async Task<string?> AskKanbanLaneColorAsync(string current, string defaultColor)
+    private static string KanbanContrast(string color)
     {
+        var rgb = ThemeService.ParseColor(color);
+        double Linear(byte channel)
+        {
+            var v = channel / 255d;
+            return v <= .04045 ? v / 12.92 : Math.Pow((v + .055) / 1.055, 2.4);
+        }
+        var luminance = .2126 * Linear(rgb.R) + .7152 * Linear(rgb.G) + .0722 * Linear(rgb.B);
+        return luminance > .179 ? "#FF17212E" : "#FFFFFFFF";
+    }
+
+    private (StackPanel View, Func<string?> Read) CreateKanbanColorEditor(
+        string label, string current, string defaultColor)
+    {
+        // Custom XAML wheel; avoid native ColorPicker (known compositor issues).
         var palette = new (string Color, string Name)[]
         {
-            ("", "خودکار / پیش‌فرض"), ("#FFAED5FF", "آبی"), ("#FFBCE6C5", "سبز"),
-            ("#FFF8DF9F", "زرد"), ("#FFF5B9CB", "صورتی"), ("#FFD5BDF5", "بنفش"),
-            ("#FFF7C39F", "نارنجی"), ("#FF9EDFD9", "فیروزه‌ای"),
-            ("#FFF5B2B2", "قرمز"), ("#FFD4D9E1", "خاکستری"), ("#FFE6C66F", "طلایی")
+            ("", "خودکار / پیش‌فرض"),
+            ("#FFAED5FF", "آبی آسمانی"), ("#FFE9F3FF", "آبی روشن"), ("#FF2563EB", "آبی سلطنتی"),
+            ("#FF1E3A8A", "سرمه‌ای"), ("#FF9EDFD9", "فیروزه‌ای"), ("#FF0891B2", "آبی فیروزه‌ای"),
+            ("#FFBCE6C5", "سبز پاستلی"), ("#FFE8F7EB", "سبز روشن"), ("#FF16A34A", "سبز چمنی"),
+            ("#FF047857", "زمردی"), ("#FF365314", "زیتونی"), ("#FFF8DF9F", "زرد ملایم"),
+            ("#FFFFF4D9", "کرم"), ("#FFFACC15", "زرد"), ("#FFE6C66F", "طلایی"),
+            ("#FFF7C39F", "هلویی"), ("#FFF97316", "نارنجی"), ("#FF92400E", "کهربایی تیره"),
+            ("#FFF5B2B2", "قرمز روشن"), ("#FFDC2626", "قرمز"), ("#FF881337", "زرشکی"),
+            ("#FFF5B9CB", "صورتی"), ("#FFFFE8EF", "صورتی روشن"), ("#FFDB2777", "سرخابی"),
+            ("#FFD5BDF5", "یاسی"), ("#FFF1EAFE", "بنفش روشن"), ("#FF7C3AED", "بنفش"),
+            ("#FF4C1D95", "بنفش تیره"), ("#FFBCAAA4", "قهوه‌ای روشن"), ("#FF78350F", "قهوه‌ای"),
+            ("#FFD4D9E1", "خاکستری روشن"), ("#FF64748B", "خاکستری"), ("#FF334155", "دودی"),
+            ("#FFFFFFFF", "سفید"), ("#FF111827", "مشکی")
         };
-        var selected = current ?? "";
-        var preview = new Border { Height = 42, CornerRadius = new CornerRadius(8),
-            Background = ThemeService.Brush(IsKanbanLaneColor(selected) ? selected : defaultColor),
-            Child = new TextBlock { Text = "پیش‌نمایش رنگ ستون", Foreground = ThemeService.Brush("#FF26364A"),
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
-        var picker = new ComboBox { Header = "رنگ ستون", HorizontalAlignment = HorizontalAlignment.Stretch };
-        foreach (var entry in palette)
+        var selected = IsKanbanLaneColor(current) ? current : "";
+        var (hue, saturation, value) = ColorToHsv(ThemeService.ParseColor(selected.Length == 0 ? defaultColor : selected));
+        var updating = false;
+        var root = new StackPanel { Spacing = 7 };
+        root.Children.Add(new TextBlock { Text = label, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        var previewText = new TextBlock { Text = "پیش‌نمایش رنگ", HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center };
+        var preview = new Border { Height = 40, CornerRadius = new CornerRadius(8), Child = previewText };
+        var swatches = new Grid { ColumnSpacing = 4, RowSpacing = 4 };
+        const int columns = 7;
+        for (var i = 0; i < columns; i++) swatches.ColumnDefinitions.Add(new ColumnDefinition());
+        for (var i = 0; i < (palette.Length + columns - 1) / columns; i++)
+            swatches.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var customPanel = new StackPanel { Spacing = 6, Visibility = Visibility.Collapsed };
+        const double diameter = 190, center = 95, outer = 91, inner = 57;
+        var wheel = new Canvas { Width = diameter, Height = diameter, HorizontalAlignment = HorizontalAlignment.Center,
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), FlowDirection = FlowDirection.LeftToRight };
+        Windows.Foundation.Point PointAt(double angle, double radius)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            row.Children.Add(new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(5),
-                Background = ThemeService.Brush(entry.Color.Length == 0 ? defaultColor : entry.Color) });
-            row.Children.Add(new TextBlock { Text = entry.Name, VerticalAlignment = VerticalAlignment.Center });
-            picker.Items.Add(new ComboBoxItem { Content = row, Tag = entry.Color });
+            var rad = angle * Math.PI / 180;
+            return new Windows.Foundation.Point(center + Math.Cos(rad) * radius, center + Math.Sin(rad) * radius);
         }
-        var custom = new TextBox { Header = "رنگ دلخواه HEX (اختیاری)", PlaceholderText = "#RRGGBB",
-            Text = IsKanbanLaneColor(selected) ? "#" + selected.Substring(3) : "" };
-        var index = Array.FindIndex(palette, x => x.Color == selected);
-        picker.SelectedIndex = index;
-        picker.SelectionChanged += (_, _) =>
+        for (var step = 0; step < 72; step++)
         {
-            if (picker.SelectedItem is not ComboBoxItem item || item.Tag is not string color) return;
+            var a = step * 5d; var b = a + 5.4;
+            var segment = new Microsoft.UI.Xaml.Shapes.Polygon
+            {
+                Fill = new SolidColorBrush(HsvToColor(a, 1, 1, 255)), IsHitTestVisible = false
+            };
+            segment.Points.Add(PointAt(a, inner));
+            segment.Points.Add(PointAt(a, outer));
+            segment.Points.Add(PointAt(b, outer));
+            segment.Points.Add(PointAt(b, inner));
+            wheel.Children.Add(segment);
+        }
+        var marker = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 14, Height = 14,
+            Fill = new SolidColorBrush(Microsoft.UI.Colors.White),
+            Stroke = new SolidColorBrush(Microsoft.UI.Colors.Black), StrokeThickness = 2,
+            IsHitTestVisible = false };
+        wheel.Children.Add(marker);
+        var sat = new Slider { Header = "اشباع رنگ", Minimum = 0, Maximum = 100, StepFrequency = 1 };
+        var light = new Slider { Header = "روشنایی", Minimum = 0, Maximum = 100, StepFrequency = 1 };
+        var hex = new TextBox { Header = "کد رنگ HEX", PlaceholderText = "#RRGGBB", FlowDirection = FlowDirection.LeftToRight };
+        var error = new TextBlock { Foreground = ThemeService.Brush("#FFD32F2F"), TextWrapping = TextWrapping.Wrap };
+        void UpdateVisuals()
+        {
+            updating = true;
+            try
+            {
+                var effective = selected.Length == 0 ? defaultColor : selected;
+                preview.Background = ThemeService.Brush(effective);
+                previewText.Foreground = ThemeService.Brush(KanbanContrast(effective));
+                hex.Text = selected.Length == 0 ? "" : "#" + selected.Substring(3);
+                sat.Value = saturation * 100;
+                light.Value = value * 100;
+                var point = PointAt(hue, (inner + outer) / 2);
+                Canvas.SetLeft(marker, point.X - 7);
+                Canvas.SetTop(marker, point.Y - 7);
+                error.Text = "";
+            }
+            finally { updating = false; }
+        }
+        void Select(string color)
+        {
             selected = color;
-            custom.Text = color.Length == 0 ? "" : "#" + color.Substring(3);
-            preview.Background = ThemeService.Brush(color.Length == 0 ? defaultColor : color);
-        };
-        custom.TextChanged += (_, _) =>
+            (hue, saturation, value) = ColorToHsv(ThemeService.ParseColor(color.Length == 0 ? defaultColor : color));
+            UpdateVisuals();
+        }
+        void UpdateFromHsv()
         {
-            var hex = custom.Text.Trim();
-            if (hex.Length == 7 && hex.StartsWith("#") && IsKanbanLaneColor("#FF" + hex.Substring(1)))
-            {
-                selected = "#FF" + hex.Substring(1).ToUpperInvariant();
-                preview.Background = ThemeService.Brush(selected);
-            }
-            else if (hex.Length == 0)
-            {
-                selected = "";
-                preview.Background = ThemeService.Brush(defaultColor);
-            }
+            selected = ThemeService.ColorToHex(HsvToColor(hue, saturation, value, 255));
+            UpdateVisuals();
+        }
+        for (var i = 0; i < palette.Length; i++)
+        {
+            var entry = palette[i];
+            var swatchColor = entry.Color.Length == 0 ? defaultColor : entry.Color;
+            var button = new Button { MinWidth = 0, Padding = new Thickness(2),
+                HorizontalAlignment = HorizontalAlignment.Stretch, Height = 32,
+                Background = ThemeService.Brush(swatchColor),
+                Foreground = ThemeService.Brush(KanbanContrast(swatchColor)),
+                Content = entry.Color.Length == 0 ? "↺" : "" };
+            ToolTipService.SetToolTip(button, entry.Name);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, entry.Name);
+            button.Click += (_, _) => Select(entry.Color);
+            Grid.SetRow(button, i / columns); Grid.SetColumn(button, i % columns);
+            swatches.Children.Add(button);
+        }
+        bool dragging = false;
+        void PickHue(Windows.Foundation.Point point)
+        {
+            hue = (Math.Atan2(point.Y - center, point.X - center) * 180 / Math.PI + 360) % 360;
+            if (saturation < .01) saturation = 1;
+            if (value < .01) value = 1;
+            UpdateFromHsv();
+        }
+        wheel.PointerPressed += (_, e) =>
+        {
+            dragging = true; wheel.CapturePointer(e.Pointer);
+            PickHue(e.GetCurrentPoint(wheel).Position); e.Handled = true;
         };
-        var form = new StackPanel { Spacing = 10, MinWidth = 280, Children = { picker, custom, preview } };
-        var dialog = new ContentDialog { Title = "تغییر رنگ ستون", Content = form,
+        wheel.PointerMoved += (_, e) => { if (dragging) PickHue(e.GetCurrentPoint(wheel).Position); };
+        wheel.PointerReleased += (_, e) =>
+        {
+            if (dragging) PickHue(e.GetCurrentPoint(wheel).Position);
+            dragging = false; wheel.ReleasePointerCapture(e.Pointer);
+        };
+        wheel.PointerCanceled += (_, e) => { dragging = false; wheel.ReleasePointerCapture(e.Pointer); };
+        wheel.PointerCaptureLost += (_, _) => dragging = false;
+        sat.ValueChanged += (_, _) => { if (!updating) { saturation = sat.Value / 100; UpdateFromHsv(); } };
+        light.ValueChanged += (_, _) => { if (!updating) { value = light.Value / 100; UpdateFromHsv(); } };
+        string? Read()
+        {
+            var raw = hex.Text.Trim();
+            if (raw.Length == 0) return "";
+            return raw.Length == 7 && raw.StartsWith("#") && IsKanbanLaneColor("#FF" + raw.Substring(1))
+                ? "#FF" + raw.Substring(1).ToUpperInvariant() : null;
+        }
+        hex.TextChanged += (_, _) =>
+        {
+            if (updating) return;
+            var color = Read();
+            if (color is null) { error.Text = "کد معتبر وارد کنید؛ نمونه #AABBCC"; return; }
+            Select(color);
+        };
+        var custom = MakeButton("رنگ سفارشی · دایره رنگ");
+        custom.Click += (_, _) => customPanel.Visibility = customPanel.Visibility == Visibility.Visible
+            ? Visibility.Collapsed : Visibility.Visible;
+        customPanel.Children.Add(wheel); customPanel.Children.Add(sat); customPanel.Children.Add(light);
+        customPanel.Children.Add(hex); customPanel.Children.Add(error);
+        root.Children.Add(swatches); root.Children.Add(preview); root.Children.Add(custom); root.Children.Add(customPanel);
+        UpdateVisuals();
+        return (root, Read);
+    }
+
+    private async Task<string?> AskKanbanLaneColorAsync(string current, string defaultColor)
+    {
+        var editor = CreateKanbanColorEditor("رنگ ستون", current, defaultColor);
+        var dialog = new ContentDialog { Title = "تغییر رنگ ستون",
+            Content = new ScrollViewer { Content = editor.View, MaxHeight = 530 },
             PrimaryButtonText = "ذخیره", CloseButtonText = "انصراف",
             XamlRoot = (Content as FrameworkElement)?.XamlRoot };
-        dialog.PrimaryButtonClick += (_, args) =>
-        {
-            var hex = custom.Text.Trim();
-            if (hex.Length != 0 && !(hex.Length == 7 && hex.StartsWith("#") &&
-                IsKanbanLaneColor("#FF" + hex.Substring(1))))
-            {
-                args.Cancel = true;
-                custom.Header = "رنگ نامعتبر؛ نمونه #AABBCC";
-            }
-        };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary ? selected : null;
+        dialog.PrimaryButtonClick += (_, args) => args.Cancel = editor.Read() is null;
+        return await dialog.ShowAsync() == ContentDialogResult.Primary ? editor.Read() : null;
     }
 
     private static string KanbanLaneColor(string name, int index)
@@ -535,7 +648,7 @@ public sealed partial class MainWindow
                 var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
                 controls.Children.Add(new TextBlock { Text = lane.Name, FontSize = 17, Width = 136,
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                    Foreground = ThemeService.Brush("#FF26364A") });
+                    Foreground = ThemeService.Brush(KanbanContrast(laneColor)) });
                 var options = MakeButton("⋯");
                 options.Click += async (_, _) =>
                 {
@@ -751,10 +864,17 @@ public sealed partial class MainWindow
                         metadata.Children.Add(new TextBlock { Text = $"📎 {card.Attachments.Count}", FontSize = 12 });
                     box.Children.Add(metadata);
 
+                    if (IsKanbanLaneColor(card.CardColor))
+                    {
+                        var ink = ThemeService.Brush(KanbanContrast(card.CardColor));
+                        cardTitle.Foreground = ink;
+                        foreach (var child in box.Children.OfType<TextBlock>()) child.Foreground = ink;
+                        foreach (var child in metadata.Children.OfType<TextBlock>())
+                            if (child.Foreground is null || !child.Text.StartsWith("⚠", StringComparison.Ordinal)) child.Foreground = ink;
+                    }
                     var draggable = new Border
                     {
-                        Background = card.CardColor.Length == 9 &&
-                            card.CardColor.StartsWith("#FF", StringComparison.OrdinalIgnoreCase)
+                        Background = IsKanbanLaneColor(card.CardColor)
                                 ? ThemeService.Brush(card.CardColor) : CreateSideSurfaceBrush(),
                         CornerRadius = new CornerRadius(9),
                         BorderBrush = BrushWithAlpha(_theme.Accent, 0x50),
@@ -922,10 +1042,7 @@ public sealed partial class MainWindow
         var labels = new TextBox { Header = "برچسب‌ها (ویرگول)", Text = card.Labels };
         var due = new TextBox { Header = "تاریخ پایان YYYY-MM-DD", Text = card.DueDate };
         var start = new TextBox { Header = "تاریخ شروع YYYY-MM-DD", Text = card.StartDate };
-        var colors = new ComboBox { Header = "رنگ کارت", MinWidth = 190,
-            Items = { "پیش‌فرض", "آبی", "سبز", "زرد", "صورتی", "بنفش" } };
-        var cardPalette = new[] { "", "#FFE9F3FF", "#FFE8F7EB", "#FFFFF4D9", "#FFFFE8EF", "#FFF1EAFE" };
-        colors.SelectedIndex = Math.Max(0, Array.IndexOf(cardPalette, card.CardColor));
+        var colorEditor = CreateKanbanColorEditor("رنگ کارت", card.CardColor, _theme.CardBackground);
         var cardType = new ComboBox { Header = "نوع کارت", MinWidth = 190,
             Items = { "کار", "داستان", "پروژه" },
             SelectedIndex = card.CardType switch { "story" => 1, "project" => 2, _ => 0 } };
@@ -944,7 +1061,7 @@ public sealed partial class MainWindow
         var comments = new TextBox { Header = "نظرات (هر خط یک نظر)",
             Text = string.Join(Environment.NewLine, card.Comments),
             AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 70 };
-        foreach (var control in new Control[] { title, description, labels, start, due, colors, priority, cardType, custom, lane, checklist, comments })
+        foreach (var control in new FrameworkElement[] { title, description, labels, start, due, colorEditor.View, priority, cardType, custom, lane, checklist, comments })
             form.Children.Add(control);
         form.Children.Add(new TextBlock
         {
@@ -1049,6 +1166,7 @@ public sealed partial class MainWindow
             CloseButtonText = "انصراف",
             XamlRoot = (Content as FrameworkElement)?.XamlRoot
         };
+        dialog.PrimaryButtonClick += (_, args) => args.Cancel = colorEditor.Read() is null;
         var result = await dialog.ShowAsync();
         if (result == ContentDialogResult.Secondary)
         {
@@ -1086,7 +1204,7 @@ public sealed partial class MainWindow
         }
         card.StartDate = start.Text.Trim();
         card.DueDate = due.Text.Trim();
-        card.CardColor = cardPalette[Math.Max(0, colors.SelectedIndex)];
+        card.CardColor = colorEditor.Read() ?? card.CardColor;
         card.CoverAttachmentId = coverPicker.SelectedIndex >= 0 &&
             coverPicker.SelectedIndex < coverIds.Count ? coverIds[coverPicker.SelectedIndex] : "";
         card.Priority = priority.SelectedIndex switch { 0 => "low", 2 => "high", 3 => "urgent", _ => "normal" };
