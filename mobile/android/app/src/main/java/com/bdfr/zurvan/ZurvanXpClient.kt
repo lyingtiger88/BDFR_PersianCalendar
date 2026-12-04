@@ -91,12 +91,13 @@ internal class ZurvanXpClient(context: Context) {
     }
 
     suspend fun refreshDeviceTrial(): JSONObject = withContext(Dispatchers.IO) {
-        val local = ZurvanTrialPolicy.evaluate(storageContext)
         val payload = JSONObject().put("key_fingerprint", ZurvanTrialPolicy.fingerprint(storageContext))
-            .put("previous_expiry", java.time.Instant.ofEpochMilli(local.expiresAtMillis).toString())
         val result = call("/functions/v1/zurvan-device-trial-clock", payload)
-        val expiry = java.time.Instant.parse(result.getString("expires_at")).toEpochMilli()
-        ZurvanTrialPolicy.retainServerExpiry(storageContext, expiry)
+        val expiryText = result.optString("expires_at").takeIf { it.isNotBlank() && it != "null" }
+        if (expiryText != null) {
+            val expiry = java.time.Instant.parse(expiryText).toEpochMilli()
+            ZurvanTrialPolicy.retainServerExpiry(storageContext, expiry)
+        }
         result
     }
 
@@ -111,9 +112,10 @@ internal class ZurvanXpClient(context: Context) {
         val token = accessToken() ?: return@withContext false
         val fingerprint = ZurvanTrialPolicy.fingerprint(storageContext)
         var response = licenseStatus()
-        // The device clock must exist before the verified account can claim its
-        // remaining trial. Never issue a new trial on a failed device refresh.
-        if (device != null && device.optBoolean("can_write") &&
+        // A registered device receives its persistent clock; a new device may
+        // claim once through the authenticated account flow. Failed refreshes
+        // never trigger trial issuance.
+        if (device != null && (device.optBoolean("can_write") || device.optBoolean("trial_available")) &&
             (response?.optBoolean("trial_available") == true ||
                 response?.optString("account_state") == "registration_required" ||
                 response?.optString("license_account_state") == "not_found")) {
