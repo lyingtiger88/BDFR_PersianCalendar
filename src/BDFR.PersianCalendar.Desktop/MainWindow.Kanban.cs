@@ -30,6 +30,7 @@ public sealed partial class MainWindow
         public string BoardId { get; set; } = "";
         public string Name { get; set; } = "";
         public int Order { get; set; }
+        public string Color { get; set; } = "";
     }
     private sealed class DesktopKanbanCard
     {
@@ -161,6 +162,76 @@ public sealed partial class MainWindow
             ? input.Text.Trim() : null;
     }
 
+
+    private static bool IsKanbanLaneColor(string? color) =>
+        color is { Length: 9 } && color.StartsWith("#FF", StringComparison.OrdinalIgnoreCase) &&
+        uint.TryParse(color.AsSpan(1), System.Globalization.NumberStyles.HexNumber,
+            System.Globalization.CultureInfo.InvariantCulture, out _);
+
+    private async Task<string?> AskKanbanLaneColorAsync(string current, string defaultColor)
+    {
+        var palette = new (string Color, string Name)[]
+        {
+            ("", "خودکار / پیش‌فرض"), ("#FFAED5FF", "آبی"), ("#FFBCE6C5", "سبز"),
+            ("#FFF8DF9F", "زرد"), ("#FFF5B9CB", "صورتی"), ("#FFD5BDF5", "بنفش"),
+            ("#FFF7C39F", "نارنجی"), ("#FF9EDFD9", "فیروزه‌ای"),
+            ("#FFF5B2B2", "قرمز"), ("#FFD4D9E1", "خاکستری"), ("#FFE6C66F", "طلایی")
+        };
+        var selected = current ?? "";
+        var preview = new Border { Height = 42, CornerRadius = new CornerRadius(8),
+            Background = ThemeService.Brush(IsKanbanLaneColor(selected) ? selected : defaultColor),
+            Child = new TextBlock { Text = "پیش‌نمایش رنگ ستون", Foreground = ThemeService.Brush("#FF26364A"),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+        var picker = new ComboBox { Header = "رنگ ستون", HorizontalAlignment = HorizontalAlignment.Stretch };
+        foreach (var entry in palette)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            row.Children.Add(new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(5),
+                Background = ThemeService.Brush(entry.Color.Length == 0 ? defaultColor : entry.Color) });
+            row.Children.Add(new TextBlock { Text = entry.Name, VerticalAlignment = VerticalAlignment.Center });
+            picker.Items.Add(new ComboBoxItem { Content = row, Tag = entry.Color });
+        }
+        var custom = new TextBox { Header = "رنگ دلخواه HEX (اختیاری)", PlaceholderText = "#RRGGBB",
+            Text = IsKanbanLaneColor(selected) ? "#" + selected.Substring(3) : "" };
+        var index = Array.FindIndex(palette, x => x.Color == selected);
+        picker.SelectedIndex = index;
+        picker.SelectionChanged += (_, _) =>
+        {
+            if (picker.SelectedItem is not ComboBoxItem item || item.Tag is not string color) return;
+            selected = color;
+            custom.Text = color.Length == 0 ? "" : "#" + color.Substring(3);
+            preview.Background = ThemeService.Brush(color.Length == 0 ? defaultColor : color);
+        };
+        custom.TextChanged += (_, _) =>
+        {
+            var hex = custom.Text.Trim();
+            if (hex.Length == 7 && hex.StartsWith("#") && IsKanbanLaneColor("#FF" + hex.Substring(1)))
+            {
+                selected = "#FF" + hex.Substring(1).ToUpperInvariant();
+                preview.Background = ThemeService.Brush(selected);
+            }
+            else if (hex.Length == 0)
+            {
+                selected = "";
+                preview.Background = ThemeService.Brush(defaultColor);
+            }
+        };
+        var form = new StackPanel { Spacing = 10, MinWidth = 280, Children = { picker, custom, preview } };
+        var dialog = new ContentDialog { Title = "تغییر رنگ ستون", Content = form,
+            PrimaryButtonText = "ذخیره", CloseButtonText = "انصراف",
+            XamlRoot = (Content as FrameworkElement)?.XamlRoot };
+        dialog.PrimaryButtonClick += (_, args) =>
+        {
+            var hex = custom.Text.Trim();
+            if (hex.Length != 0 && !(hex.Length == 7 && hex.StartsWith("#") &&
+                IsKanbanLaneColor("#FF" + hex.Substring(1))))
+            {
+                args.Cancel = true;
+                custom.Header = "رنگ نامعتبر؛ نمونه #AABBCC";
+            }
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary ? selected : null;
+    }
 
     private static string KanbanLaneColor(string name, int index)
     {
@@ -458,16 +529,19 @@ public sealed partial class MainWindow
             for (var laneIndex = 0; laneIndex < lanes.Count; laneIndex++)
             {
                 var lane = lanes[laneIndex];
+                var defaultLaneColor = KanbanLaneColor(lane.Name, laneIndex);
+                var laneColor = IsKanbanLaneColor(lane.Color) ? lane.Color : defaultLaneColor;
                 var column = new StackPanel { Width = 277, Spacing = 8, Padding = new Thickness(10) };
                 var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
                 controls.Children.Add(new TextBlock { Text = lane.Name, FontSize = 17, Width = 136,
-                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    Foreground = ThemeService.Brush("#FF26364A") });
                 var options = MakeButton("⋯");
                 options.Click += async (_, _) =>
                 {
                     var chosen = new ComboBox
                     {
-                        Items = { "تغییر نام", "انتقال به راست", "انتقال به چپ", "حذف ستون" },
+                        Items = { "تغییر نام", "انتقال به راست", "انتقال به چپ", "حذف ستون", "تغییر رنگ ستون" },
                         SelectedIndex = 0
                     };
                     var dialog = new ContentDialog
@@ -491,6 +565,17 @@ public sealed partial class MainWindow
                             lanes.RemoveAt(position); lanes.Insert(destination, lane);
                             for (var i = 0; i < lanes.Count; i++) lanes[i].Order = i;
                         }
+                    }
+                    else if (chosen.SelectedIndex == 4)
+                    {
+                        if (!_licenseCanWrite) return;
+                        var color = await AskKanbanLaneColorAsync(lane.Color, defaultLaneColor);
+                        if (color is null) return;
+                        var previous = lane.Color;
+                        lane.Color = color;
+                        if (!SaveDesktopKanban()) lane.Color = previous;
+                        Refresh();
+                        return;
                     }
                     else if (await ConfirmKanbanAsync("ستون و کارت‌های آن حذف شوند؟"))
                     {
@@ -519,7 +604,7 @@ public sealed partial class MainWindow
                 });
                 column.Children.Add(new Border
                 {
-                    Background = ThemeService.Brush(KanbanLaneColor(lane.Name, laneIndex)),
+                    Background = ThemeService.Brush(laneColor),
                     CornerRadius = new CornerRadius(8),
                     Padding = new Thickness(9, 6, 9, 6), Child = controls
                 });
@@ -723,7 +808,8 @@ public sealed partial class MainWindow
                 var dropColumn = new Border
                 {
                     Width = 290, Padding = new Thickness(4),
-                    Background = BrushWithAlpha(_theme.Accent, 0x15),
+                    Background = BrushWithAlpha(laneColor, 0x28),
+                    BorderBrush = BrushWithAlpha(laneColor, 0xA0), BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(12), Child = column,
                     AllowDrop = true
                 };
