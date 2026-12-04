@@ -12,8 +12,11 @@ firewall, country restrictions and proxy settings.
 - A lightweight asynchronous probe displays which source APIs are currently
   reachable and suggests a preferred one. API reachability is not a guarantee
   that third-party image CDNs or all image files are reachable.
-- Auto uses the first provider that returns suitable images, in the order
-  Wallhaven -> Openverse -> Wikimedia. Timeout per attempt: 7 seconds.
+- Auto uses the first provider that returns suitable images. A reachability
+  probe on the user's device prioritizes currently accessible sources for two
+  minutes; without a fresh probe it tries Wallhaven -> Openverse -> Wikimedia.
+  Failed searches and providers with no matching high-resolution images are
+  skipped. Timeout per attempt: 7 seconds.
 - Paginated browsing remains pinned to the source selected by the first
   successful search to avoid mixing pages from different providers. A fresh
   search reevaluates the order and connectivity.
