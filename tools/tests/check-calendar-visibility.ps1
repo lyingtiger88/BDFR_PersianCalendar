@@ -24,7 +24,7 @@ foreach ($s in @(
 )) {
     if (-not $desktop.Contains($s)) { throw "Windows calendar UI invariant missing: $s" }
 }
-foreach ($s in @('primaryPicker','AddSecondaryVisibilitySwitch','ShowSecondaryCalendar','ShowTertiaryCalendar')) {
+foreach ($s in @('CanReorderItems = true','AllowDrop = true','calendarList.DragItemsCompleted','visibility[items[0]] = true','IsEnabled = !primary','SaveCalendarOrder(items.ToList())','ShowSecondaryCalendar','ShowTertiaryCalendar')) {
     if (-not $modern.Contains($s)) { throw "Modern Windows settings missing: $s" }
 }
 foreach ($s in @('showSecondaryCalendar: Boolean = true','showTertiaryCalendar: Boolean = true')) {
@@ -34,7 +34,10 @@ foreach ($s in @(
     'fun setCalendarVisibility(slot: Int, enabled: Boolean)',
     'calendar_show_secondary',
     'calendar_show_tertiary',
-    'saveUiPreferences'
+    'saveUiPreferences',
+    'previous.calendarOrder.zip(',
+    'showSecondaryCalendar = visibility[normalized[1]]',
+    'showTertiaryCalendar = visibility[normalized[2]]'
 )) {
     if (-not $repo.Contains($s)) { throw "Mobile persistence missing: $s" }
 }
@@ -43,7 +46,12 @@ foreach ($s in @(
     'if (showTertiaryCalendar) Text(',
     'showSecondaryCalendar = preferences.showSecondaryCalendar',
     'showTertiaryCalendar = preferences.showTertiaryCalendar',
-    'viewModel.setCalendarVisibility(slot, it)'
+    'viewModel.setCalendarVisibility(index, it)',
+    'detectDragGesturesAfterLongPress(',
+    'current.removeAt(from)',
+    'current.add(to, calendar)',
+    'viewModel.setCalendarOrder(current)',
+    'enabled = index != 0'
 )) {
     if (-not $mobile.Contains($s)) { throw "Mobile calendar rendering missing: $s" }
 }
