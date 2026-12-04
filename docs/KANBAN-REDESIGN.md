@@ -21,7 +21,8 @@ This is an **independent** implementation of a PLANKA-style Kanban workflow. No 
 
 - Multiple personal boards, columns and cards; rename/delete
 - Touch long-press horizontal moves across columns and vertical card ordering
-- Column order controls; card details, Markdown-ready plain-text descriptions, multiple labels, priority, due date, checklist, comments, archive and search/filtering
+- Column order controls; card details, Markdown-ready plain-text descriptions, multiple labels, priority, due date, multiple named checklists with independent items, comments, archive and search/filtering
+- Typed custom fields (`text`, `number`, `date`, `boolean`) with legacy string fields defaulting to `text`
 - Local private app storage; validated card/column relationships on restore; previous-good snapshot
 - File picker with app-private copied files, scoped FileProvider opening and deletion
 - Full ZIP export/import (JSON metadata + attached file bytes); zip path and size validations
@@ -58,7 +59,7 @@ The source changes use `[no-build]`; GitHub Actions compilers and app packaging 
 - The team collaboration model, and the second/third model choices, await user specification.
 - PLANKA-exclusive Pro features, multi-user real-time collaboration, stopwatch/time tracking, rich Markdown rendering and enterprise integration are not part of this pass.
 - Windows portable ZIP backup/restore is implemented in source; build/package evidence exists for the preceding revision, but round-trip tests against empty, one-file, multi-file, corrupt and adversarial archives remain pending.
-- Typed custom-field metadata and editor validation are implemented in source for Android and Windows; UI/device verification remains pending.
+- Typed custom-field metadata and editor validation, plus multiple named checklist groups, are implemented in source for Android and Windows; UI/device verification remains pending.
 
 ## Safety
 
