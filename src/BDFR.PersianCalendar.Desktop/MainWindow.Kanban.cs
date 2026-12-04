@@ -493,13 +493,15 @@ public sealed partial class MainWindow
                     titleRow.ColumnDefinitions.Add(new ColumnDefinition {
                         Width = new GridLength(1, GridUnitType.Star) });
                     titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                    var complete = new CheckBox
-                    {
-                        IsChecked = card.CompletedAt.HasValue,
-                        Content = "",
-                        MinWidth = 34, MinHeight = 34,
-                        VerticalAlignment = VerticalAlignment.Center,
-                    };
+                    // Circular completion control, unlike a square checkbox.
+                    var complete = MakeButton(card.CompletedAt.HasValue ? "●" : "○");
+                    complete.MinWidth = 34;
+                    complete.MinHeight = 34;
+                    complete.Padding = new Thickness(4);
+                    complete.CornerRadius = new CornerRadius(17);
+                    complete.VerticalAlignment = VerticalAlignment.Center;
+                    ToolTipService.SetToolTip(complete,
+                        card.CompletedAt.HasValue ? "بازگشت به انجام‌نشده" : "تکمیل وظیفه");
                     void SetCompletion(bool done)
                     {
                         if (card.CompletedAt.HasValue == done) return;
@@ -519,8 +521,7 @@ public sealed partial class MainWindow
                         }
                         Refresh();
                     }
-                    complete.Checked += (_, _) => SetCompletion(true);
-                    complete.Unchecked += (_, _) => SetCompletion(false);
+                    complete.Click += (_, _) => SetCompletion(!card.CompletedAt.HasValue);
                     Grid.SetColumn(complete, 0);
                     titleRow.Children.Add(complete);
                     var cardTitle = new TextBlock
