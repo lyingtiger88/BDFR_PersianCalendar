@@ -995,34 +995,23 @@ public sealed partial class MainWindow
                 async Task RenderOfficialMonths()
                 {
                     officialMonths.Children.Clear();
-                    var entries = await _occasionSource.GetYearAsync(_selected.Year);
+                    var selectedYear = _selected.Year;
+                    var entries = new List<Occasion>();
                     var personalEntries = await _repository.GetSpecialOccasionsAsync();
-                    var yearStart = new PersianDate(_selected.Year, 1, 1).ToDateOnly();
-                    var gregorianYear = yearStart.Year;
-                    var hijriYear = new System.Globalization.HijriCalendar().GetYear(yearStart.ToDateTime(TimeOnly.MinValue));
-                    var personalDates = personalEntries.Select(item =>
+                    var personalById = personalEntries.ToDictionary(x => x.Id, StringComparer.Ordinal);
+                    var personalDates = new List<(SpecialOccasion Item, PersianDate Date)>();
+                    for (var m = 1; m <= 12; m++)
                     {
-                        try
+                        for (var d = 1; d <= PersianDate.DaysInMonth(selectedYear, m); d++)
                         {
-                            var date = item.CalendarSystem switch
-                            {
-                                CalendarSystemKind.Persian => new PersianDate(_selected.Year, item.Month,
-                                    Math.Min(item.Day, PersianDate.DaysInMonth(_selected.Year, item.Month))).ToDateOnly(),
-                                CalendarSystemKind.Gregorian => new DateOnly(gregorianYear, item.Month,
-                                    Math.Min(item.Day, DateTime.DaysInMonth(gregorianYear, item.Month))),
-                                CalendarSystemKind.Hijri => DateOnly.FromDateTime(new System.Globalization.HijriCalendar().ToDateTime(
-                                    hijriYear, item.Month, Math.Min(item.Day, new System.Globalization.HijriCalendar().GetDaysInMonth(hijriYear, item.Month)),
-                                    0, 0, 0, 0)),
-                                _ => yearStart
-                            };
-                            var converted = CalendarDateConverter.Convert(date).Persian;
-                            return (Item: item, Date: converted);
+                            var date = new PersianDate(selectedYear, m, d);
+                            var snapshot = await _repository.GetDayAsync(date);
+                            entries.AddRange(snapshot.Occasions.Where(x => x.Source != "personal"));
+                            foreach (var occasion in snapshot.Occasions.Where(x => x.Source == "personal"))
+                                if (personalById.TryGetValue(occasion.Id, out var item))
+                                    personalDates.Add((item, date));
                         }
-                        catch (ArgumentOutOfRangeException)
-                        {
-                            return (Item: item, Date: default(PersianDate));
-                        }
-                    }).Where(x => x.Date.Year == _selected.Year).ToList();
+                    }
                     var months = PersianDate.MonthNames;
                     for (var month = 1; month <= 12; month++)
                     {
@@ -1032,7 +1021,7 @@ public sealed partial class MainWindow
                             .ThenBy(x => x.Title)
                             .ToList();
                         var monthBody = new StackPanel { Spacing = 7, Padding = new Thickness(12) };
-                        if (monthEntries.Count == 0)
+                        if (monthEntries.Count == 0 && !personalDates.Any(x => x.Date.Month == month))
                         {
                             monthBody.Children.Add(new TextBlock
                             {
@@ -1041,6 +1030,7 @@ public sealed partial class MainWindow
                                 Foreground = ThemeService.Brush(_theme.SecondaryText)
                             });
                         }
+                        var timeline = new List<(int Day, int Kind, FrameworkElement Element)>();
                         foreach (var item in monthEntries)
                         {
                             var holiday = item.IsHoliday;
@@ -1092,7 +1082,7 @@ public sealed partial class MainWindow
                                 Grid.SetColumn(badge, 2);
                                 row.Children.Add(badge);
                             }
-                            monthBody.Children.Add(row);
+                            timeline.Add((item.Date.Day, 0, row));
                         }
 
                         // Personal annual occasions are merged into the same month
@@ -1155,8 +1145,11 @@ public sealed partial class MainWindow
                                 Padding = new Thickness(5),
                                 Child = personalRow
                             };
-                            monthBody.Children.Add(personalCard);
+                            timeline.Add((personalItem.Date.Day, 1, personalCard));
                         }
+
+                        foreach (var entry in timeline.OrderBy(x => x.Day).ThenBy(x => x.Kind))
+                            monthBody.Children.Add(entry.Element);
 
                         // Render the zodiac art at 200% of its former size.
                         // It is a translucent watermark behind the occasion text,
@@ -1206,8 +1199,7 @@ public sealed partial class MainWindow
                     refresh.IsEnabled = false;
                     try
                     {
-                        var entries = await _occasionSource.GetYearAsync(_selected.Year);
-                        await _repository.ReplaceOccasionsForYearAsync(_occasionSource.Name, _selected.Year, entries);
+                        await EnsureYearOccasionsAsync(_selected.Year);
                         await LoadSelectedDayAsync();
                         await LoadCalendarCellOccasionsAsync(_year, _month);
                         await RenderOfficialMonths();
@@ -1347,7 +1339,18 @@ public sealed partial class MainWindow
 
                 async Task LoadOfficial()
                 {
-                    try { await RenderOfficialMonths(); }
+                    try
+                    {
+                        await RenderOfficialMonths();
+                        var year = _selected.Year;
+                        var last = await _repository.GetLastOccasionSyncAsync(_occasionSource.Name, year);
+                        if (last is null || DateTimeOffset.UtcNow - last.Value >= TimeSpan.FromDays(7))
+                        {
+                            await EnsureYearOccasionsAsync(year);
+                            if (_activeDesktopModule == "مناسبت‌ها" && _selected.Year == year)
+                                await RenderOfficialMonths();
+                        }
+                    }
                     catch
                     {
                         officialMonths.Children.Clear();
