@@ -461,73 +461,78 @@ public sealed partial class MainWindow
 
         async Task DownloadItemAsync(WallpaperItem item, bool apply, Button button, Button otherButton)
         {
-            if (!button.IsEnabled || !otherButton.IsEnabled) return;
+            if (!galleryActive || !button.IsEnabled || !otherButton.IsEnabled) return;
+
             var originalContent = button.Content;
             var originalPadding = button.Padding;
             var originalAlignment = button.HorizontalContentAlignment;
-            var label = new TextBlock
-            {
-                Text = "در حال اتصال...", HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center, Foreground = ThemeService.Brush("#FF302B4B")
-            };
-            var bar = new ProgressBar
-            {
-                Minimum = 0, Maximum = 100, IsIndeterminate = true,
-                Height = 30, VerticalAlignment = VerticalAlignment.Stretch,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                Foreground = ThemeService.Brush("#FF79D3AB"),
-                Background = ThemeService.Brush("#FFC9C2FF"),
-                FlowDirection = FlowDirection.LeftToRight
-            };
-            var progressContent = new Grid { MinHeight = 30 };
-            progressContent.Children.Add(bar);
-            progressContent.Children.Add(label);
-            button.Content = progressContent;
-            button.Padding = new Thickness(0);
-            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            button.IsEnabled = false;
-            otherButton.IsEnabled = false;
+            TextBlock? label = null;
+            ProgressBar? bar = null;
             var receiving = true;
             var saved = false;
+            var uiPrepared = false;
+
             try
             {
+                label = new TextBlock
+                {
+                    Text = "در حال اتصال...", HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center, Foreground = ThemeService.Brush("#FF302B4B")
+                };
+                bar = new ProgressBar
+                {
+                    Minimum = 0, Maximum = 100, IsIndeterminate = true,
+                    Height = 30, VerticalAlignment = VerticalAlignment.Stretch,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    Foreground = ThemeService.Brush("#FF79D3AB"),
+                    Background = ThemeService.Brush("#FFC9C2FF"),
+                    FlowDirection = FlowDirection.LeftToRight
+                };
+                var progressContent = new Grid { MinHeight = 30 };
+                progressContent.Children.Add(bar);
+                progressContent.Children.Add(label);
+                button.Content = progressContent;
+                button.Padding = new Thickness(0);
+                button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                button.IsEnabled = false;
+                otherButton.IsEnabled = false;
+                uiPrepared = true;
+
                 var progress = new Progress<(long Received, long? Total)>(value =>
                 {
-                    if (!receiving || !galleryActive) return;
+                    if (!receiving || !galleryActive || bar is null || label is null) return;
                     try
                     {
-                    if (value.Total is long total && total > 0)
-                    {
-                        bar.IsIndeterminate = false;
-                        bar.Value = Math.Clamp(100d * value.Received / total, 0, 99);
-                        label.Text = $"دانلود {bar.Value:0}%";
+                        if (value.Total is long total && total > 0)
+                        {
+                            bar.IsIndeterminate = false;
+                            bar.Value = Math.Clamp(100d * value.Received / total, 0, 99);
+                            label.Text = $"دانلود {bar.Value:0}%";
+                        }
+                        else
+                        {
+                            bar.IsIndeterminate = true;
+                            label.Text = $"دانلود {value.Received / 1048576d:0.0} MB";
+                        }
                     }
-                    else
-                    {
-                        bar.IsIndeterminate = true;
-                        label.Text = $"دانلود {value.Received / 1048576d:0.0} MB";
-                    }
-                    }
-                    catch (Exception ex)
-                    {
-                        StartupDiagnostics.Log("Wallpaper progress UI update failed: " + ex);
-                    }
+                    catch (Exception ex) { StartupDiagnostics.Log("Wallpaper progress UI update failed: " + ex); }
                 });
+
                 var path = await _wallpaperService.DownloadAsync(item, progress: progress);
                 receiving = false;
                 saved = true;
-                bar.IsIndeterminate = false;
-                bar.Value = 100;
-                label.Text = "ذخیره شد ✓";
-                // Refresh independently of applying the wallpaper, which may fail.
+
                 if (galleryActive)
                 {
+                    if (bar is not null) { bar.IsIndeterminate = false; bar.Value = 100; }
+                    if (label is not null) label.Text = "ذخیره شد ✓";
                     newestGalleryPath = path;
                     suppressGallerySelection = true;
                     try { galleryCategoryPicker.SelectedIndex = 0; }
                     finally { suppressGallerySelection = false; }
                     await LoadGalleryAsync();
                 }
+
                 if (apply)
                 {
                     _settings.CustomBackgroundPath = path;
@@ -537,20 +542,21 @@ public sealed partial class MainWindow
                     _settings.UseSeasonalBackground = false;
                     _settingsService.Save(_settings);
                     await ApplyBackgroundAsync();
-                    StatusText.Text = $"کاغذدیواری دانلود و اعمال شد · {item.Width}×{item.Height}";
+                    if (galleryActive) StatusText.Text = $"کاغذدیواری دانلود و اعمال شد · {item.Width}×{item.Height}";
                 }
-                else StatusText.Text = $"تصویر در گالری ذخیره شد · {item.Width}×{item.Height}";
+                else if (galleryActive)
+                    StatusText.Text = $"تصویر در گالری ذخیره شد · {item.Width}×{item.Height}";
             }
             catch (Exception ex)
             {
                 receiving = false;
-                bar.IsIndeterminate = false;
                 StartupDiagnostics.Log("Wallpaper download failed: " + ex);
                 if (galleryActive)
                 {
                     try
                     {
-                        label.Text = saved ? "ذخیره شد؛ اعمال ناموفق" : "دانلود ناموفق";
+                        if (bar is not null) bar.IsIndeterminate = false;
+                        if (label is not null) label.Text = saved ? "ذخیره شد؛ اعمال ناموفق" : "دانلود ناموفق";
                         StatusText.Text = (saved ? "تصویر ذخیره شد؛ عملیات بعدی ناموفق بود: " : "دریافت تصویر انجام نشد: ") + ex.Message;
                     }
                     catch (Exception uiEx) { StartupDiagnostics.Log("Wallpaper error UI update failed: " + uiEx); }
@@ -559,7 +565,7 @@ public sealed partial class MainWindow
             finally
             {
                 receiving = false;
-                if (galleryActive)
+                if (uiPrepared && galleryActive)
                 {
                     try
                     {
