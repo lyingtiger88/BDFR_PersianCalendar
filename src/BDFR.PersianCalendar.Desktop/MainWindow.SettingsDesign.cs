@@ -864,6 +864,9 @@ public sealed partial class MainWindow
         contents.Children.Add(SettingsCard(zodiacGroup));
         AddSettingsSeparator(contents);
 
+        contents.Children.Add(SettingsCard(BuildClockAppearanceCard()));
+        AddSettingsSeparator(contents);
+
         contents.Children.Add(SettingsCard(BuildBackgroundManagerCard()));
 
         var navigationSide = new ComboBox
@@ -923,6 +926,83 @@ public sealed partial class MainWindow
         tabs.Children.Add(SettingsHint(
             "تقویم و تنظیمات همیشه نمایش داده می‌شوند تا دسترسی به برنامه و بازیابی سربرگ‌های پنهان‌شده ممکن باشد."));
         _settingsContent.Children.Add(SettingsCard(tabs));
+    }
+
+    private StackPanel BuildClockAppearanceCard()
+    {
+        var clockGroup = SettingsGroup("ساعت زروان", "تنظیم نمایش ساعت در گوشه بالای سمت راست سربرگ تقویم", "\uE823", "#FFB88942");
+        var clockMode = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+        clockMode.Items.Add(new ComboBoxItem { Content = "ساعت آنالوگ", Tag = "analog" });
+        clockMode.Items.Add(new ComboBoxItem { Content = "ساعت دیجیتال", Tag = "digital" });
+        clockMode.SelectedIndex = _settings.CalendarClockMode == "digital" ? 1 : 0;
+        clockMode.SelectionChanged += (_, _) =>
+        {
+            if (clockMode.SelectedItem is ComboBoxItem item && item.Tag is string mode)
+            {
+                _settings.CalendarClockMode = mode;
+                _settingsService.Save(_settings);
+                ApplyClockMode();
+            }
+        };
+        clockGroup.Children.Add(SettingsOptionRow("نوع نمایش ساعت", "انتخاب ساعت عقربه‌ای یا دیجیتال", clockMode, "\uE823"));
+        AddSettingsSeparator(clockGroup);
+
+        var digitalOptions = new StackPanel { Spacing = 8 };
+        var analogOptions = new StackPanel { Spacing = 8 };
+        var digitalTheme = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+        var digitalThemes = new (string Id, string Name)[]
+        {
+            ("wooden_amber", "چوبی کهربایی"),
+            ("minimal_silver", "مینیمال نقره‌ای"),
+            ("art_deco_emerald", "آرت‌دکو زمردی"),
+            ("cosmic_gold", "کیهانی طلایی"),
+            ("neon_glass", "نئون شیشه‌ای"),
+            ("persian_geometric", "هندسی ایرانی")
+        };
+        foreach (var theme in digitalThemes)
+            digitalTheme.Items.Add(new ComboBoxItem { Content = theme.Name, Tag = theme.Id });
+        digitalTheme.SelectedIndex = Math.Max(0, Array.FindIndex(digitalThemes, x => x.Id == _settings.CalendarDigitalClockTheme));
+        digitalTheme.SelectionChanged += (_, _) =>
+        {
+            if (digitalTheme.SelectedItem is ComboBoxItem choice && choice.Tag is string theme)
+            {
+                _settings.CalendarDigitalClockTheme = theme;
+                _settingsService.Save(_settings);
+                ApplyDigitalClockTheme();
+            }
+        };
+        digitalOptions.Children.Add(SettingsOptionRow("تم ساعت دیجیتال", "شش تم مستقل با رنگ‌بندی و طراحی مخصوص ساعت دیجیتال", digitalTheme, "\uE823"));
+        AddSettingsSeparator(clockGroup);
+
+        var numeralStyle = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+        numeralStyle.Items.Add(new ComboBoxItem { Content = "خوارزمی", Tag = "khwarazmi" });
+        numeralStyle.Items.Add(new ComboBoxItem { Content = "پهلوی", Tag = "pahlavi" });
+        numeralStyle.Items.Add(new ComboBoxItem { Content = "میخی", Tag = "cuneiform" });
+        numeralStyle.Items.Add(new ComboBoxItem { Content = "رومی", Tag = "roman" });
+        var numeralStyles = new[] { "khwarazmi", "pahlavi", "cuneiform", "roman" };
+        numeralStyle.SelectedIndex = Math.Max(0, Array.IndexOf(numeralStyles, _settings.CalendarClockNumeralStyle));
+        numeralStyle.SelectionChanged += (_, _) =>
+        {
+            if (numeralStyle.SelectedItem is ComboBoxItem item && item.Tag is string style)
+            {
+                _settings.CalendarClockNumeralStyle = style;
+                _settingsService.Save(_settings);
+                AddClockNumerals();
+                UpdateZurvanClock();
+            }
+        };
+        analogOptions.Children.Add(SettingsOptionRow("سبک شمارگان", "خوارزمی، پهلوی، میخی یا رومی", numeralStyle, "\uE8D2"));
+        clockGroup.Children.Add(analogOptions);
+        clockGroup.Children.Add(digitalOptions);
+        void UpdateClockOptions()
+        {
+            var digital = _settings.CalendarClockMode == "digital";
+            analogOptions.Visibility = digital ? Visibility.Collapsed : Visibility.Visible;
+            digitalOptions.Visibility = digital ? Visibility.Visible : Visibility.Collapsed;
+        }
+        clockMode.SelectionChanged += (_, _) => UpdateClockOptions();
+        UpdateClockOptions();
+        return clockGroup;
     }
 
     private StackPanel BuildBackgroundManagerCard()
@@ -1116,67 +1196,6 @@ public sealed partial class MainWindow
             Foreground = ThemeService.Brush(_theme.SecondaryText)
         });
 
-        var clockGroup = SettingsGroup("ساعت زروان", "تنظیم نمایش ساعت در گوشه بالای سمت راست سربرگ تقویم", "\uE823", "#FFB88942");
-        var clockMode = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-        clockMode.Items.Add(new ComboBoxItem { Content = "ساعت آنالوگ", Tag = "analog" });
-        clockMode.Items.Add(new ComboBoxItem { Content = "ساعت دیجیتال", Tag = "digital" });
-        clockMode.SelectedIndex = _settings.CalendarClockMode == "digital" ? 1 : 0;
-        clockMode.SelectionChanged += (_, _) =>
-        {
-            if (clockMode.SelectedItem is ComboBoxItem item && item.Tag is string mode)
-            {
-                _settings.CalendarClockMode = mode;
-                _settingsService.Save(_settings);
-                ApplyClockMode();
-            }
-        };
-        clockGroup.Children.Add(SettingsOptionRow("نوع نمایش ساعت", "انتخاب ساعت عقربه‌ای یا دیجیتال", clockMode, "\uE823"));
-        AddSettingsSeparator(clockGroup);
-
-        var digitalTheme = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-        var digitalThemes = new (string Id, string Name)[]
-        {
-            ("wooden_amber", "چوبی کهربایی"),
-            ("minimal_silver", "مینیمال نقره‌ای"),
-            ("art_deco_emerald", "آرت‌دکو زمردی"),
-            ("cosmic_gold", "کیهانی طلایی"),
-            ("neon_glass", "نئون شیشه‌ای"),
-            ("persian_geometric", "هندسی ایرانی")
-        };
-        foreach (var theme in digitalThemes)
-            digitalTheme.Items.Add(new ComboBoxItem { Content = theme.Name, Tag = theme.Id });
-        digitalTheme.SelectedIndex = Math.Max(0, Array.FindIndex(digitalThemes, x => x.Id == _settings.CalendarDigitalClockTheme));
-        digitalTheme.SelectionChanged += (_, _) =>
-        {
-            if (digitalTheme.SelectedItem is ComboBoxItem choice && choice.Tag is string theme)
-            {
-                _settings.CalendarDigitalClockTheme = theme;
-                _settingsService.Save(_settings);
-                ApplyDigitalClockTheme();
-            }
-        };
-        clockGroup.Children.Add(SettingsOptionRow("تم ساعت دیجیتال", "شش تم مستقل با رنگ‌بندی و طراحی مخصوص ساعت دیجیتال", digitalTheme, "\uE823"));
-        AddSettingsSeparator(clockGroup);
-
-        var numeralStyle = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-        numeralStyle.Items.Add(new ComboBoxItem { Content = "خوارزمی", Tag = "khwarazmi" });
-        numeralStyle.Items.Add(new ComboBoxItem { Content = "پهلوی", Tag = "pahlavi" });
-        numeralStyle.Items.Add(new ComboBoxItem { Content = "میخی", Tag = "cuneiform" });
-        numeralStyle.Items.Add(new ComboBoxItem { Content = "رومی", Tag = "roman" });
-        var numeralStyles = new[] { "khwarazmi", "pahlavi", "cuneiform", "roman" };
-        numeralStyle.SelectedIndex = Math.Max(0, Array.IndexOf(numeralStyles, _settings.CalendarClockNumeralStyle));
-        numeralStyle.SelectionChanged += (_, _) =>
-        {
-            if (numeralStyle.SelectedItem is ComboBoxItem item && item.Tag is string style)
-            {
-                _settings.CalendarClockNumeralStyle = style;
-                _settingsService.Save(_settings);
-                AddClockNumerals();
-                UpdateZurvanClock();
-            }
-        };
-        clockGroup.Children.Add(SettingsOptionRow("سبک شمارگان", "خوارزمی، پهلوی، میخی یا رومی", numeralStyle, "\uE8D2"));
-        contents.Children.Add(SettingsCard(clockGroup));
         _settingsContent!.Children.Add(SettingsCard(contents));
     }
 
