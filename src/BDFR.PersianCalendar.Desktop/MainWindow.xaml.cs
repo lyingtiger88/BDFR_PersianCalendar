@@ -1052,6 +1052,45 @@ public sealed partial class MainWindow : Window
         dateConverter.Click += DateConverter_Click;
         calendarTools.Children.Add(dateConverter);
 
+        var calendarVisibility = MakeButton("⚙ نمایش تاریخ‌ها");
+        calendarVisibility.Click += async (_, _) =>
+        {
+            var order = GetCalendarOrderKeys().ToList();
+            var primary = new ComboBox { Header = "تقویم اصلی", MinWidth = 250 };
+            foreach (var key in new[] { "persian", "hijri", "gregorian" })
+                primary.Items.Add(new ComboBoxItem { Content = CalendarDisplayName(key), Tag = key });
+            primary.SelectedIndex = Math.Max(0, Array.IndexOf(
+                new[] { "persian", "hijri", "gregorian" }, order[0]));
+
+            var second = new ToggleSwitch { Header = "نمایش تقویم دوم", IsOn = _settings.ShowSecondaryCalendar };
+            var third = new ToggleSwitch { Header = "نمایش تقویم سوم", IsOn = _settings.ShowTertiaryCalendar };
+            var inputs = new StackPanel { Spacing = 12, MinWidth = 280 };
+            inputs.Children.Add(primary);
+            inputs.Children.Add(second);
+            inputs.Children.Add(third);
+            var dialog = new ContentDialog
+            {
+                Title = "نمایش تقویم‌ها",
+                Content = inputs,
+                PrimaryButtonText = "اعمال",
+                CloseButtonText = "انصراف",
+                XamlRoot = (Content as FrameworkElement)?.XamlRoot
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            if (primary.SelectedItem is ComboBoxItem choice && choice.Tag is string key)
+            {
+                order.Remove(key);
+                order.Insert(0, key);
+                SaveCalendarOrder(order);
+            }
+            _settings.ShowSecondaryCalendar = second.IsOn;
+            _settings.ShowTertiaryCalendar = third.IsOn;
+            _settingsService.Save(_settings);
+            BuildCalendar();
+            ApplySelectedDateCalendarOrder();
+        };
+        calendarTools.Children.Add(calendarVisibility);
+
         Grid.SetRow(calendarTools, 1);
         panel.Children.Add(calendarTools);
 
