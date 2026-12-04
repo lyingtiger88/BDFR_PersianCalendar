@@ -1037,22 +1037,29 @@ public sealed partial class MainWindow
                 {
                     officialMonths.Children.Clear();
                     var selectedYear = _selected.Year;
-                    var entries = new List<Occasion>();
-                    var personalEntries = await _repository.GetSpecialOccasionsAsync();
-                    var personalById = personalEntries.ToDictionary(x => x.Id, StringComparer.Ordinal);
-                    var personalDates = new List<(SpecialOccasion Item, PersianDate Date)>();
-                    for (var m = 1; m <= 12; m++)
+                    var annual = await Task.Run(async () =>
                     {
-                        for (var d = 1; d <= PersianDate.DaysInMonth(selectedYear, m); d++)
+                        var entries = new List<Occasion>();
+                        var personalEntries = await _repository.GetSpecialOccasionsAsync();
+                        var personalById = personalEntries.ToDictionary(x => x.Id, StringComparer.Ordinal);
+                        var personalDates = new List<(SpecialOccasion Item, PersianDate Date)>();
+                        for (var m = 1; m <= 12; m++)
                         {
-                            var date = new PersianDate(selectedYear, m, d);
-                            var snapshot = await _repository.GetDayAsync(date);
-                            entries.AddRange(snapshot.Occasions.Where(x => x.Source != "personal"));
-                            foreach (var occasion in snapshot.Occasions.Where(x => x.Source == "personal"))
-                                if (personalById.TryGetValue(occasion.Id, out var item))
-                                    personalDates.Add((item, date));
+                            for (var d = 1; d <= PersianDate.DaysInMonth(selectedYear, m); d++)
+                            {
+                                var date = new PersianDate(selectedYear, m, d);
+                                var snapshot = await _repository.GetDayAsync(date);
+                                entries.AddRange(snapshot.Occasions.Where(x => x.Source != "personal"));
+                                foreach (var occasion in snapshot.Occasions.Where(x => x.Source == "personal"))
+                                    if (personalById.TryGetValue(occasion.Id, out var item))
+                                        personalDates.Add((item, date));
+                            }
                         }
-                    }
+                        return (Entries: entries, PersonalDates: personalDates);
+                    });
+                    if (_activeDesktopModule != "مناسبت‌ها" || _selected.Year != selectedYear) return;
+                    var entries = annual.Entries;
+                    var personalDates = annual.PersonalDates;
                     var months = PersianDate.MonthNames;
                     for (var month = 1; month <= 12; month++)
                     {
