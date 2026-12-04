@@ -26,7 +26,7 @@ public sealed partial class MainWindow
     private Ellipse? _zurvanClockHub;
     private static readonly (string Id, string Name, string File, string Ink)[] AnalogFrames =
     {
-        ("ancient", "زروان باستان", "zurvan-clock-face.svg", "#FF30251B"),
+        ("ancient", "زروان باستان", "zurvan-ancient.png", "#FF30251B"),
         ("turquoise", "فیروزه پارسی", "persian-turquoise.png", "#FF075259"),
         ("simin", "سیمین", "simin.png", "#FF424A52"),
         ("sepehr", "سپهر", "sepehr.png", "#FFE8C472"),
@@ -38,9 +38,7 @@ public sealed partial class MainWindow
         var frame = AnalogFrames.FirstOrDefault(x => x.Id == id);
         if (frame.File is null) frame = AnalogFrames[0];
         var uri = new Uri("ms-appx:///picture/clock/" + frame.File);
-        if (frame.File.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
-            return new BitmapImage(uri) { DecodePixelWidth = 640 };
-        return new SvgImageSource { UriSource = uri };
+        return new BitmapImage(uri) { DecodePixelWidth = 640 };
     }
 
     private void ApplyAnalogClockFrame()
@@ -187,31 +185,7 @@ public sealed partial class MainWindow
         if (_zurvanClockFace is null) return;
         foreach (var item in _zurvanClockNumerals) _zurvanClockFace.Children.Remove(item);
         _zurvanClockNumerals.Clear();
-        // PNG artwork contains its own markings; avoid superimposing another numeral set.
-        if (_settings.CalendarAnalogClockFrame != "ancient" && AnalogFrames.Any(x => x.Id == _settings.CalendarAnalogClockFrame)) return;
-        var values = _settings.CalendarClockNumeralStyle switch
-        {
-            "roman" => new[] { "XII", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI" },
-            "pahlavi" => new[] { "𐭠", "𐭡", "𐭢", "𐭣", "𐭤", "𐭥", "𐭦", "𐭧", "𐭨", "𐭩", "𐭪", "𐭫" },
-            "cuneiform" => new[] { "𒐕", "𒐖", "𒐗", "𒐘", "𒐙", "𒐚", "𒐛", "𒐜", "𒐝", "𒐞", "𒐟", "𒐠" },
-            _ => new[] { "۱۲", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹", "۱۰", "۱۱" }
-        };
-        for (var i = 0; i < 12; i++)
-        {
-            var label = new TextBlock
-            {
-                Text = values[i], FontSize = _settings.CalendarClockNumeralStyle == "roman" ? 17 : 21,
-                Width = 38, Height = 28, TextAlignment = TextAlignment.Center,
-                Foreground = ThemeService.Brush(AnalogFrames[0].Ink),
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                FlowDirection = FlowDirection.LeftToRight
-            };
-            var angle = (i * 30 - 90) * Math.PI / 180.0;
-            Canvas.SetLeft(label, 160 + Math.Cos(angle) * 111 - 19);
-            Canvas.SetTop(label, 160 + Math.Sin(angle) * 111 - 14);
-            _zurvanClockNumerals.Add(label);
-            _zurvanClockFace.Children.Add(label);
-        }
+        // All five original PNG faces have their own fixed dial markings.
     }
 
     private void UpdateZurvanClock()
