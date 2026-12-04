@@ -6000,7 +6000,7 @@ public sealed partial class MainWindow : Window
 
     private async Task EnsureYearOccasionsAsync(int year)
     {
-        if (_yearSyncedThisSession.Contains(year) || !_yearSyncInFlight.Add(year))
+        if (!_yearSyncInFlight.Add(year))
             return;
 
         try
@@ -6025,7 +6025,7 @@ public sealed partial class MainWindow : Window
 
             _yearSyncedThisSession.Add(year);
 
-            if (year == _year)
+            if (needsRefresh && year == _year)
                 await LoadCalendarCellOccasionsAsync(_year, _month);
         }
         catch (Exception ex)
@@ -7693,9 +7693,8 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            var count = await _planner.SyncOccasionsAsync(_occasionSource, _year);
-            _yearSyncedThisSession.Add(_year);
-            StatusText.Text = $"{ToPersianDigits(count.ToString())} مناسبت برای سال {ToPersianDigits(_year.ToString())} همگام شد.";
+            await EnsureYearOccasionsAsync(_year);
+            StatusText.Text = "مناسبت‌ها از حافظه محلی یا همگام‌سازی هفتگی خوانده شدند.";
 
             await LoadSelectedDayAsync();
             await LoadCalendarCellOccasionsAsync(_year, _month);
