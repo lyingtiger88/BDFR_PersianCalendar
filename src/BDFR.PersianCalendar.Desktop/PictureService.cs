@@ -72,6 +72,7 @@ public sealed class PictureService(ThemeService themeService)
     public CalendarSystemKind? ResolveOccasionCalendar(Occasion occasion)
     {
         if (occasion.CalendarSystem is { } calendar) return calendar;
+        if (OccasionCalendarOrigin.Resolve(occasion.Title) is { } origin) return origin;
         var title = NormalizeOccasionText(occasion.Title ?? string.Empty);
         foreach (var entry in GetOccasionPictureMap())
         {
