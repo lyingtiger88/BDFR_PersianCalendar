@@ -32,6 +32,7 @@ This is an **independent** implementation of a PLANKA-style Kanban workflow. No 
 - Editable title, description, labels, priority, ISO due date, checklist, comments, archive, card activity, attachment file actions, search and list order
 - Native Windows drag-and-drop to move cards between columns
 - Local JSON persistence under the user's LocalApplicationData/Zurvan folder, with last-good .bak recovery
+- Portable ZIP backup/restore with manifest + all private attachment bytes, strict path/size/count/reference validation, staging before import, and confirmation before replacing the current board
 - Team area is a placeholder until the team-model specifications are finalized
 
 ## Verification gates (NOT YET COMPLETED)
@@ -55,7 +56,7 @@ The source changes use `[no-build]`; GitHub Actions compilers and app packaging 
 - Cross-platform private-board synchronization is not implemented. Android and Windows use separate local stores.
 - The team collaboration model, and the second/third model choices, await user specification.
 - PLANKA-exclusive Pro features, multi-user real-time collaboration, stopwatch/time tracking, rich Markdown rendering and enterprise integration are not part of this pass.
-- The current Windows backup is an on-disk .bak of metadata; a user-portable ZIP round trip is implemented on Android only.
+- Windows portable ZIP backup/restore is now implemented in source; compile and round-trip tests are still pending.
 
 ## Safety
 
