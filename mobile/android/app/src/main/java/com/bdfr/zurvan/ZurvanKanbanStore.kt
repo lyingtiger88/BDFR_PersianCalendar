@@ -10,7 +10,7 @@ import java.io.File
 
 // Independently developed Zurvan Kanban data model; no PLANKA code is embedded.
 internal data class ZBoard(val id: String, val name: String)
-internal data class ZLane(val id: String, val board: String, val name: String, val order: Int)
+internal data class ZLane(val id: String, val board: String, val name: String, val order: Int, val color: String = "")
 internal data class ZTask(val text: String, val done: Boolean)
 internal data class ZAttachment(val id: String, val name: String, val path: String, val bytes: Long)
 internal data class ZActivity(val at: String, val action: String, val detail: String)
@@ -68,7 +68,7 @@ internal class ZurvanKanbanStore(context: Context) {
             ZBoard(o.getString("id"), o.getString("name"))
         } }
         val newLanes = (0 until l.length()).map { l.getJSONObject(it).let { o ->
-            ZLane(o.getString("id"), o.getString("board"), o.getString("name"), o.optInt("order"))
+            ZLane(o.getString("id"), o.getString("board"), o.getString("name"), o.optInt("order"), o.optString("color").takeIf { it.matches(Regex("#FF[0-9A-Fa-f]{6}")) } ?: "")
         } }
         val newCards = (0 until c.length()).map { c.getJSONObject(it).let { o ->
             val tasks = o.optJSONArray("tasks") ?: JSONArray()
@@ -148,7 +148,7 @@ internal class ZurvanKanbanStore(context: Context) {
         boards.forEach { b.put(JSONObject().put("id", it.id).put("name", it.name)) }
         val l = JSONArray()
         lanes.forEach { l.put(JSONObject().put("id", it.id).put("board", it.board)
-            .put("name", it.name).put("order", it.order)) }
+            .put("name", it.name).put("order", it.order).put("color", it.color)) }
         val c = JSONArray()
         cards.forEach { card ->
             val tasks = JSONArray()
@@ -218,6 +218,12 @@ internal class ZurvanKanbanStore(context: Context) {
         require(lanes.any { it.id == id }) { "ستون پیدا نشد." }
         require(title.isNotBlank()) { "نام ستون نمی‌تواند خالی باشد." }
         lanes = lanes.map { if (it.id == id) it.copy(name = normalizeName(title)) else it }; persist()
+    }
+    fun setLaneColor(id: String, color: String) {
+        if (!writable()) return
+        require(color.isEmpty() || color.matches(Regex("#FF[0-9A-Fa-f]{6}")))
+        lanes = lanes.map { if (it.id == id) it.copy(color = color) else it }
+        persist()
     }
     fun removeLane(id: String) {
         if (!writable()) return
