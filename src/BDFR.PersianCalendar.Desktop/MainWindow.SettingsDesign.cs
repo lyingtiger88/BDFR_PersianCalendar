@@ -1435,11 +1435,16 @@ public sealed partial class MainWindow
         {
             var old = _settingsSurface ?? (Border)BuildSettingsPanelSafe();
             _settingsPanel.Visibility = Visibility.Visible;
-            DetachDesktopElement(old);
+
+            // Rebuild the destination page first. The legacy editor must be
+            // detached only after navigation, because ShowSettingsSection may
+            // rebuild the visual tree and invalidate the previous parent.
             ShowSettingsSection("نمایش و ظاهر");
-            // Replace the category page content with the full existing editor;
-            // do not rebuild the editor or reset any saved values.
-            _settingsContent!.Children.Clear();
+            if (_settingsContent is null)
+                throw new InvalidOperationException("محتوای تنظیمات آماده نیست.");
+
+            DetachDesktopElement(old);
+            _settingsContent.Children.Clear();
             _settingsContent.Children.Add(SettingsActionButton("بازگشت به دسته‌بندی‌ها",
                 () => ShowSettingsSection("نمایش و ظاهر")));
             _settingsContent.Children.Add(old);
