@@ -24,7 +24,7 @@ foreach ($s in @(
 )) {
     if (-not $desktop.Contains($s)) { throw "Windows calendar UI invariant missing: $s" }
 }
-foreach ($s in @('CanReorderItems = true','AllowDrop = true','calendarList.DragItemsCompleted','visibility[items[0]] = true','IsEnabled = !primary','SaveCalendarOrder(items.ToList())','ShowSecondaryCalendar','ShowTertiaryCalendar')) {
+foreach ($s in @('CanReorderItems = true','AllowDrop = true','list.DragItemsCompleted','enabled[order[0]] = true','IsEnabled = !primary','SaveCalendarOrder(order)','CreateCalendarOrderEditor','enabled[order[1]]','enabled[order[2]]','if (live) Commit()','ShowSecondaryCalendar','ShowTertiaryCalendar')) {
     if (-not $modern.Contains($s)) { throw "Modern Windows settings missing: $s" }
 }
 foreach ($s in @('showSecondaryCalendar: Boolean = true','showTertiaryCalendar: Boolean = true')) {
