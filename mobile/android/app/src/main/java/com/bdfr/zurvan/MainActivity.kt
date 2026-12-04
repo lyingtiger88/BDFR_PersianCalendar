@@ -155,6 +155,7 @@ private fun ZurvanMobileShell(
     LaunchedEffect(context) {
         val client = ZurvanXpClient(context)
         while (true) {
+            runCatching { client.refreshDeviceTrial() }
             if (client.signedInEmail != null) {
                 runCatching { client.refreshEntitlement() }
                     .onFailure { ZurvanAccountEntitlement.canWrite = false }
