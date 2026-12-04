@@ -267,6 +267,57 @@ internal class ZurvanKanbanStore(context: Context) {
             completedAt = if (isDone) Instant.now().toString() else ""), "moved", "انتقال به ستون") else it }
         persist()
     }
+    /** One persisted move per drag; destination index is computed from the visible drop target. */
+    fun placeCard(id: String, destinationLane: String, beforeCardId: String? = null) {
+        if (!writable()) return
+        val card = cards.firstOrNull { it.id == id && !it.archived } ?: return
+        val destination = lanes.firstOrNull { it.id == destinationLane } ?: return
+        val source = lanes.firstOrNull { it.id == card.lane } ?: return
+        if (source.board != destination.board || beforeCardId == id) return
+        val destinationCards = cards.filter {
+            it.lane == destinationLane && it.id != id && !it.archived
+        }.sortedBy { it.order }.toMutableList()
+        val index = if (beforeCardId == null) destinationCards.size
+            else destinationCards.indexOfFirst { it.id == beforeCardId }
+                .let { if (it < 0) destinationCards.size else it }
+        destinationCards.add(index, card)
+        val sameLane = card.lane == destinationLane
+        val done = destination.name.contains("انجام‌شده") ||
+            destination.name.contains("Done", ignoreCase = true)
+        val moved = if (sameLane) card else activity(card.copy(
+            lane = destinationLane,
+            completedAt = if (done) Instant.now().toString() else ""
+        ), "moved", "انتقال کارت به ستون")
+        val newRanks = destinationCards.mapIndexed { i, x -> x.id to i }.toMap()
+        val sourceRanks = if (sameLane) emptyMap() else cards.filter {
+            it.lane == source.id && it.id != id && !it.archived
+        }.sortedBy { it.order }.mapIndexed { i, x -> x.id to i }.toMap()
+        cards = cards.map { old ->
+            when {
+                old.id == id -> moved.copy(order = newRanks.getValue(id))
+                newRanks.containsKey(old.id) -> old.copy(order = newRanks.getValue(old.id))
+                sourceRanks.containsKey(old.id) -> old.copy(order = sourceRanks.getValue(old.id))
+                else -> old
+            }
+        }
+        persist()
+    }
+
+    /** Reorder the columns on the same board, preserving their identities and cards. */
+    fun placeLaneBefore(board: String, id: String, beforeId: String) {
+        if (!writable() || id == beforeId) return
+        val ordered = lanes.filter { it.board == board }.sortedBy { it.order }.toMutableList()
+        val moving = ordered.firstOrNull { it.id == id } ?: return
+        val before = ordered.firstOrNull { it.id == beforeId } ?: return
+        ordered.remove(moving)
+        ordered.add(ordered.indexOf(before), moving)
+        val ranks = ordered.mapIndexed { i, lane -> lane.id to i }.toMap()
+        lanes = lanes.map { old ->
+            if (old.id in ranks) old.copy(order = ranks.getValue(old.id)) else old
+        }
+        persist()
+    }
+
     fun reorderLane(board: String, id: String, delta: Int) {
         if (!writable()) return
         val ordered = lanes.filter { it.board == board }.sortedBy { it.order }.toMutableList()
