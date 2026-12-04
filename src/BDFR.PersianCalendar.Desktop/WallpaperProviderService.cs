@@ -207,7 +207,8 @@ public sealed class WallpaperProviderService
 
     public async Task<string> DownloadAsync(
         WallpaperItem item,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IProgress<(long Received, long? Total)>? progress = null)
     {
         if (!Uri.TryCreate(item.ImageUrl, UriKind.Absolute, out var uri) ||
             uri.Scheme != Uri.UriSchemeHttps ||
@@ -244,7 +245,12 @@ public sealed class WallpaperProviderService
         if (safeId.Length == 0) throw new InvalidOperationException("شناسه تصویر معتبر نیست.");
         var targetPrefix = Path.Combine(folder, filePrefix + safeId);
         foreach (var type in new[] { ".jpg", ".jpeg", ".png", ".webp" })
-            if (File.Exists(targetPrefix + type)) return targetPrefix + type;
+            if (File.Exists(targetPrefix + type) && new FileInfo(targetPrefix + type).Length >= 1024)
+            {
+                var existingLength = new FileInfo(targetPrefix + type).Length;
+                progress?.Report((existingLength, existingLength));
+                return targetPrefix + type;
+            }
 
         using var response = await Client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         response.EnsureSuccessStatusCode();
@@ -263,7 +269,9 @@ public sealed class WallpaperProviderService
         if (response.Content.Headers.ContentLength is long length && (length <= 0 || length > MaxDownloadBytes))
             throw new InvalidOperationException("حجم تصویر خارج از محدوده مجاز است.");
 
-        var temporary = target + ".download";
+        var expectedLength = response.Content.Headers.ContentLength;
+        progress?.Report((0, expectedLength));
+        var temporary = target + "." + Guid.NewGuid().ToString("N") + ".download";
         try
         {
             await using (var input = await response.Content.ReadAsStreamAsync(cancellationToken))
@@ -271,6 +279,7 @@ public sealed class WallpaperProviderService
             {
                 var buffer = new byte[81920];
                 long total = 0;
+                var lastProgress = System.Diagnostics.Stopwatch.StartNew();
                 int read;
                 while ((read = await input.ReadAsync(buffer, cancellationToken)) > 0)
                 {
@@ -278,11 +287,17 @@ public sealed class WallpaperProviderService
                     if (total > MaxDownloadBytes)
                         throw new InvalidOperationException("حجم تصویر از سقف ۴۰ مگابایت بیشتر است.");
                     await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                    if (lastProgress.ElapsedMilliseconds >= 80)
+                    {
+                        progress?.Report((total, expectedLength));
+                        lastProgress.Restart();
+                    }
                 }
             }
 
             var info = new FileInfo(temporary);
-            if (!info.Exists || info.Length < 1024)
+            if (!info.Exists || info.Length < 1024 ||
+                (expectedLength is long expected && info.Length != expected))
                 throw new InvalidDataException("فایل دریافت‌شده معتبر نیست.");
 
             File.Move(temporary, target, true);
@@ -292,9 +307,15 @@ public sealed class WallpaperProviderService
                 item.PageUrl, item.ImageUrl, item.Tags,
                 item.Provider, item.Attribution, item.LicenseUrl, DownloadedAtUtc = DateTimeOffset.UtcNow
             };
-            await File.WriteAllTextAsync(Path.ChangeExtension(target, ".json"),
-                JsonSerializer.Serialize(metadata, new JsonSerializerOptions { WriteIndented = true }),
-                cancellationToken);
+            try
+            {
+                await File.WriteAllTextAsync(Path.ChangeExtension(target, ".json"),
+                    JsonSerializer.Serialize(metadata, new JsonSerializerOptions { WriteIndented = true }),
+                    cancellationToken);
+            }
+            catch (IOException ex) { StartupDiagnostics.Log("Wallpaper metadata write failed: " + ex); }
+            catch (UnauthorizedAccessException ex) { StartupDiagnostics.Log("Wallpaper metadata write failed: " + ex); }
+            progress?.Report((info.Length, info.Length));
             return target;
         }
         finally
@@ -341,7 +362,9 @@ public sealed class WallpaperProviderService
             try
             {
                 using var json = JsonDocument.Parse(File.ReadAllText(metadataPath));
-                var category = ReadString(json.RootElement, "Category").Trim().ToLowerInvariant();
+                var category = ReadString(json.RootElement, "GalleryCategory").Trim().ToLowerInvariant();
+                if (category is not ("general" or "anime" or "people"))
+                    category = ReadString(json.RootElement, "Category").Trim().ToLowerInvariant();
                 if (category is "general" or "anime" or "people")
                     return category;
             }
