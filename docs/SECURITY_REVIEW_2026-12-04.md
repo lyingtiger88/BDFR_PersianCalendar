@@ -16,7 +16,7 @@ Do not add blanket `auth.uid()` policies to the service-only tables. That could 
 
 ### SECURITY DEFINER function
 
-Supabase Security Advisor reports that `public.zurvan_is_creator()` is SECURITY DEFINER and executable by `authenticated`. Its body checks the active creator role in `public.zurvan_accounts` and pins an empty search_path, which reduces search-path risk. However, the function is exposed through the Data API and no in-repository call site was found in the repository code search. Review intended consumers, then revoke `EXECUTE` from `authenticated` if it is not required, or move the function to a non-exposed schema and grant only the intended caller.
+Supabase Security Advisor reports that `public.zurvan_is_creator()` is SECURITY DEFINER and executable by `authenticated`. Its body checks the active creator role in `public.zurvan_accounts` and pins an empty `search_path`. The function is also referenced by all four RLS policies on `zurvan_celebration_schedules` (creator delete/insert/update and owner-or-creator select), so authenticated execution is currently required for policy evaluation. Do **not** revoke its execute grant without first migrating the policies and function together. The current warning is an exposure/design warning, not proof that the function is unused. A future hardening option is to move it to a non-exposed schema and update the policies while preserving authenticated policy execution.
 
 ### Auth setting
 
@@ -40,7 +40,7 @@ This is a source change only. It is not deployed to Supabase in this pass, so th
 
 - Review and, if approved, revoke unnecessary grants on `zurvan_special_ranks`.
 - Inspect all four `zurvan_celebration_schedules` policies with table ownership and application access requirements.
-- Decide whether authenticated users need `zurvan_is_creator()`; remove or restrict the exposed SECURITY DEFINER execution grant if not.
+- If reducing exposed RPC surface, migrate `zurvan_is_creator()` to a non-exposed schema and update all four RLS policies atomically; preserve its required execution for policy evaluation.
 - Enable leaked-password protection in the Auth dashboard after approval.
 - Deploy and test the hardened device-trial endpoint and verify account/device trial edge cases, concurrency, reinstall, clock rollback and account switching.
 - Run the full Security Advisor again after approved production changes.
