@@ -38,6 +38,10 @@ object ZurvanOccasionDisplay {
         fun includesOfficial(item: OfficialAnnualOccasion): Boolean =
             enabled && when {
                 "pahlavi" in item.categories -> pahlavi
+                "source:persian" in item.categories -> persian
+                "source:hijri" in item.categories -> hijri
+                "source:gregorian" in item.categories -> gregorian
+                "source:unknown" in item.categories -> true
                 "nowruz" in item.categories -> persian
                 "religious" in item.categories && "national" !in item.categories && "international" !in item.categories -> hijri
                 "international" in item.categories && "religious" !in item.categories && "national" !in item.categories -> gregorian
