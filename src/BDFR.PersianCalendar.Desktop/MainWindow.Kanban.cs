@@ -1222,7 +1222,7 @@ public sealed partial class MainWindow
         List<(string Key, string Type, string Value)> parsedCustomFields;
         try
         {
-            var parsedCustomFields = custom.Text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
+            parsedCustomFields = custom.Text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
                 .Select(line => line.Split('=', 2))
                 .Where(parts => parts.Length == 2 && !string.IsNullOrWhiteSpace(parts[0]))
                 .Take(30).Select(parts =>
