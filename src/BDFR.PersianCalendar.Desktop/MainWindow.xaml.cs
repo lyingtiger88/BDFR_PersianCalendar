@@ -1916,6 +1916,57 @@ public sealed partial class MainWindow : Window
 
         RefreshCalendarOrderButtons();
 
+        var showSecondCalendar = new CheckBox
+        {
+            Content = "نمایش تقویم دوم در کارت روز و جزئیات",
+            IsChecked = _settings.ShowSecondaryCalendar,
+            MinHeight = 32
+        };
+        showSecondCalendar.Checked += (_, _) =>
+        {
+            _settings.ShowSecondaryCalendar = true;
+            _settingsService.Save(_settings);
+            BuildCalendar();
+            ApplySelectedDateCalendarOrder();
+        };
+        showSecondCalendar.Unchecked += (_, _) =>
+        {
+            _settings.ShowSecondaryCalendar = false;
+            _settingsService.Save(_settings);
+            BuildCalendar();
+            ApplySelectedDateCalendarOrder();
+        };
+        _settingsPanel.Children.Add(showSecondCalendar);
+
+        var showThirdCalendar = new CheckBox
+        {
+            Content = "نمایش تقویم سوم در کارت روز و جزئیات",
+            IsChecked = _settings.ShowTertiaryCalendar,
+            MinHeight = 32
+        };
+        showThirdCalendar.Checked += (_, _) =>
+        {
+            _settings.ShowTertiaryCalendar = true;
+            _settingsService.Save(_settings);
+            BuildCalendar();
+            ApplySelectedDateCalendarOrder();
+        };
+        showThirdCalendar.Unchecked += (_, _) =>
+        {
+            _settings.ShowTertiaryCalendar = false;
+            _settingsService.Save(_settings);
+            BuildCalendar();
+            ApplySelectedDateCalendarOrder();
+        };
+        _settingsPanel.Children.Add(showThirdCalendar);
+        _settingsPanel.Children.Add(new TextBlock
+        {
+            Text = "تقویم اصلی همیشه نمایش داده می‌شود؛ با دکمه‌های بالا می‌توانید شمسی، قمری یا میلادی را به عنوان تقویم اصلی انتخاب کنید.",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 11,
+            Foreground = ThemeService.Brush(_theme.SecondaryText)
+        });
+
         _settingsPanel.Children.Add(BuildZurvanCloudSettingsPanel());
 
         if (isElena)
@@ -5612,6 +5663,7 @@ public sealed partial class MainWindow : Window
             Grid.SetColumn(primaryLabel, 1);
             dateHeader.Children.Add(primaryLabel);
             Grid.SetColumn(secondaryLabel, 2);
+            secondaryLabel.Visibility = _settings.ShowSecondaryCalendar ? Visibility.Visible : Visibility.Collapsed;
             dateHeader.Children.Add(secondaryLabel);
 
             var occasionPanel = new StackPanel
@@ -5663,6 +5715,7 @@ public sealed partial class MainWindow : Window
                 FlowDirection = FlowDirection.LeftToRight,
                 IsHitTestVisible = false
             };
+            tertiaryLabel.Visibility = _settings.ShowTertiaryCalendar ? Visibility.Visible : Visibility.Collapsed;
             physicalOverlay.Children.Add(tertiaryLabel);
             physicalOverlay.Children.Add(mourningRibbon);
             cellLayer.Children.Add(physicalOverlay);
@@ -7930,10 +7983,16 @@ public sealed partial class MainWindow : Window
             }
 
             if (secondary is not null)
+            {
                 ConfigureCalendarDateLabel(secondary, order[1], 1, false);
+                secondary.Visibility = _settings.ShowSecondaryCalendar ? Visibility.Visible : Visibility.Collapsed;
+            }
 
             if (tertiary is not null)
+            {
                 ConfigureCalendarDateLabel(tertiary, order[2], 2, false);
+                tertiary.Visibility = _settings.ShowTertiaryCalendar ? Visibility.Visible : Visibility.Collapsed;
+            }
         }
     }
 
@@ -7956,6 +8015,13 @@ public sealed partial class MainWindow : Window
                     $"هجری قمری · {FormatHijriDate(conversion.Gregorian)}",
                 _ =>
                     conversion.Persian.ToLongPersianString()
+            };
+
+            block.Visibility = index switch
+            {
+                1 => _settings.ShowSecondaryCalendar ? Visibility.Visible : Visibility.Collapsed,
+                2 => _settings.ShowTertiaryCalendar ? Visibility.Visible : Visibility.Collapsed,
+                _ => Visibility.Visible
             };
 
             block.FontFamily = key switch
