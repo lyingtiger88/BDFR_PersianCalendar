@@ -974,6 +974,20 @@ public sealed partial class MainWindow
         digitalOptions.Children.Add(SettingsOptionRow("تم ساعت دیجیتال", "شش تم مستقل با رنگ‌بندی و طراحی مخصوص ساعت دیجیتال", digitalTheme, "\uE823"));
         AddSettingsSeparator(clockGroup);
 
+        var framePicker = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+        var framePreview = new Image { Width = 180, Height = 180, Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform,
+            HorizontalAlignment = HorizontalAlignment.Center, Source = ClockFrameSource(_settings.CalendarAnalogClockFrame) };
+        foreach (var frame in AnalogFrames)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            row.Children.Add(new Image { Width = 48, Height = 48, Source = ClockFrameSource(frame.Id) });
+            row.Children.Add(new TextBlock { Text = frame.Name, VerticalAlignment = VerticalAlignment.Center });
+            framePicker.Items.Add(new ComboBoxItem { Content = row, Tag = frame.Id });
+        }
+        framePicker.SelectedIndex = Math.Max(0, Array.FindIndex(AnalogFrames, x => x.Id == _settings.CalendarAnalogClockFrame));
+        analogOptions.Children.Add(SettingsOptionRow("قاب ساعت آنالوگ", "پنج طرح مستقل ساعت زروان", framePicker, "\uE823"));
+        analogOptions.Children.Add(framePreview);
+
         var numeralStyle = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
         numeralStyle.Items.Add(new ComboBoxItem { Content = "خوارزمی", Tag = "khwarazmi" });
         numeralStyle.Items.Add(new ComboBoxItem { Content = "پهلوی", Tag = "pahlavi" });
@@ -992,6 +1006,16 @@ public sealed partial class MainWindow
             }
         };
         analogOptions.Children.Add(SettingsOptionRow("سبک شمارگان", "خوارزمی، پهلوی، میخی یا رومی", numeralStyle, "\uE8D2"));
+        numeralStyle.IsEnabled = _settings.CalendarAnalogClockFrame == "ancient" || !AnalogFrames.Any(x => x.Id == _settings.CalendarAnalogClockFrame);
+        framePicker.SelectionChanged += (_, _) =>
+        {
+            if (framePicker.SelectedItem is not ComboBoxItem item || item.Tag is not string frame) return;
+            _settings.CalendarAnalogClockFrame = frame;
+            _settingsService.Save(_settings);
+            framePreview.Source = ClockFrameSource(frame);
+            numeralStyle.IsEnabled = frame == "ancient";
+            ApplyAnalogClockFrame();
+        };
         clockGroup.Children.Add(analogOptions);
         clockGroup.Children.Add(digitalOptions);
         void UpdateClockOptions()
