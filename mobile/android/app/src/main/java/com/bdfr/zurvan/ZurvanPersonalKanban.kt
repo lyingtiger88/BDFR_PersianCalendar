@@ -570,10 +570,11 @@ private fun PersonalKanbanCard(store: ZurvanKanbanStore, card: ZCard, lanes: Lis
             val displayLabels = if (card.labels.isNotEmpty()) card.labels else listOf(card.label).filter { it.isNotBlank() }
             if (displayLabels.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 displayLabels.take(3).forEach { tag ->
+                    val labelTint = kanbanLabelTint(tag)
                     Surface(shape = RoundedCornerShape(4.dp),
-                        color = kanbanLabelTint(tag)) {
+                        color = labelTint) {
                         Text(tag, Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                            fontSize = 10.sp, color = if (laneTint.red + laneTint.green + laneTint.blue > 1.5f) Color.Black else Color.White,
+                            fontSize = 10.sp, color = if (labelTint.red + labelTint.green + labelTint.blue > 1.5f) Color.Black else Color.White,
                             maxLines = 1)
                     }
                 }
