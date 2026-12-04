@@ -443,6 +443,15 @@ public sealed partial class MainWindow
                 FontSize = 14, Opacity = .85
             });
 
+            root.Children.Add(new TextBlock
+            {
+                Text = _kanbanSortMode == 0 && _kanbanSearch.Length == 0 &&
+                    _kanbanPriorityFilter == "all"
+                    ? "کارت‌ها را برای جابه‌جایی بکشید؛ روی کارت دیگر برای درج قبل از آن، یا فضای خالی ستون برای انتقال به انتها رها کنید. ستون‌ها با دستگیره ⠿ جابه‌جا می‌شوند."
+                    : "برای جابه‌جایی کارت‌ها، جستجو و فیلتر اولویت را پاک کنید و حالت «ترتیب دلخواه» را انتخاب کنید.",
+                TextWrapping = TextWrapping.Wrap, FontSize = 12,
+                Foreground = ThemeService.Brush(_theme.SecondaryText)
+            });
             var boardColumns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 13,
                 FlowDirection = FlowDirection.RightToLeft };
             var lanes = data.Lanes.Where(x => x.BoardId == board.Id).OrderBy(x => x.Order).ToList();
@@ -665,7 +674,9 @@ public sealed partial class MainWindow
                         CornerRadius = new CornerRadius(9),
                         BorderBrush = BrushWithAlpha(_theme.Accent, 0x50),
                         BorderThickness = new Thickness(1), Child = box,
-                        CanDrag = !_kanbanShowArchive
+                        CanDrag = !_kanbanShowArchive && _licenseCanWrite &&
+                            _kanbanSortMode == 0 && _kanbanSearch.Length == 0 &&
+                            _kanbanPriorityFilter == "all"
                     };
                     draggable.DragStarting += (_, args) =>
                     {
