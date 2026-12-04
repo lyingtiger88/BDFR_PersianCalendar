@@ -500,44 +500,27 @@ public sealed partial class MainWindow
                         MinWidth = 34, MinHeight = 34,
                         VerticalAlignment = VerticalAlignment.Center,
                     };
-                    complete.Checked += (_, _) =>
+                    void SetCompletion(bool done)
                     {
-                        if (card.CompletedAt.HasValue) return;
+                        if (card.CompletedAt.HasValue == done) return;
                         var previous = card.CompletedAt;
-                        card.CompletedAt = DateTime.UtcNow;
+                        var eventEntry = new DesktopKanbanActivity
+                        {
+                            At = DateTime.UtcNow,
+                            Action = done ? "completed" : "reopened",
+                            Detail = done ? "وظیفه تکمیل شد" : "وظیفه به حالت انجام‌نشده برگشت"
+                        };
+                        card.CompletedAt = done ? DateTime.UtcNow : null;
+                        card.Activity.Add(eventEntry);
                         if (!SaveDesktopKanban())
                         {
                             card.CompletedAt = previous;
-                            Refresh();
-                            return;
+                            card.Activity.Remove(eventEntry);
                         }
-                        card.Activity.Add(new DesktopKanbanActivity
-                        {
-                            At = DateTime.UtcNow, Action = "completed",
-                            Detail = "وظیفه تکمیل شد"
-                        });
-                        SaveDesktopKanban();
                         Refresh();
-                    };
-                    complete.Unchecked += (_, _) =>
-                    {
-                        if (!card.CompletedAt.HasValue) return;
-                        var previous = card.CompletedAt;
-                        card.CompletedAt = null;
-                        if (!SaveDesktopKanban())
-                        {
-                            card.CompletedAt = previous;
-                            Refresh();
-                            return;
-                        }
-                        card.Activity.Add(new DesktopKanbanActivity
-                        {
-                            At = DateTime.UtcNow, Action = "reopened",
-                            Detail = "وظیفه به حالت انجام‌نشده برگشت"
-                        });
-                        SaveDesktopKanban();
-                        Refresh();
-                    };
+                    }
+                    complete.Checked += (_, _) => SetCompletion(true);
+                    complete.Unchecked += (_, _) => SetCompletion(false);
                     Grid.SetColumn(complete, 0);
                     titleRow.Children.Add(complete);
                     var cardTitle = new TextBlock
