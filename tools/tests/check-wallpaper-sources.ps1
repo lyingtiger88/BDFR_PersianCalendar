@@ -8,7 +8,10 @@ $screen = Get-Content (Join-Path $root 'MainWindow.Modules.cs') -Raw
 
 foreach ($required in @(
     'provider = "auto"',
-    'foreach (var candidate in new[] { "wallhaven", "openverse", "wikimedia" })',
+    'var candidates = new[] { "wallhaven", "openverse", "wikimedia" };',
+    'foreach (var candidate in candidates)',
+    '_latestReachability',
+    '_lastReachabilityProbeUtc',
     'timeout.CancelAfter(TimeSpan.FromSeconds(7))',
     'CheckSourceAccessAsync',
     'GetStoredSiteCategory',
