@@ -655,12 +655,16 @@ public sealed partial class MainWindow
             try
             {
                 var reachable = await _wallpaperService.CheckSourceAccessAsync();
-                sourceAvailability.Text = string.Join("  ·  ", new[]
-                {
-                    "Wallhaven: " + (reachable["wallhaven"] ? "در دسترس" : "ناموفق"),
-                    "Openverse: " + (reachable["openverse"] ? "در دسترس" : "ناموفق"),
-                    "Wikimedia: " + (reachable["wikimedia"] ? "در دسترس" : "ناموفق")
-                }) + " · انتخاب خودکار هنگام جست‌وجو دوباره بررسی می‌شود.";
+                var preferred = reachable["wallhaven"] ? "Wallhaven" :
+                    reachable["openverse"] ? "Openverse" :
+                    reachable["wikimedia"] ? "Wikimedia Commons" : "هنوز مشخص نیست";
+                sourceAvailability.Text = "پیشنهاد فعلی: " + preferred + " · " +
+                    string.Join("  ·  ", new[]
+                    {
+                        "Wallhaven: " + (reachable["wallhaven"] ? "در دسترس" : "ناموفق"),
+                        "Openverse: " + (reachable["openverse"] ? "در دسترس" : "ناموفق"),
+                        "Wikimedia: " + (reachable["wikimedia"] ? "در دسترس" : "ناموفق")
+                    }) + " · هنگام جست‌وجو، دسترسی دوباره بررسی می‌شود.";
             }
             catch
             {
