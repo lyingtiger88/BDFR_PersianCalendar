@@ -160,6 +160,11 @@ class ZurvanViewModel(
         value: List<CalendarPriority>
     ) { if (!writable()) return; repository.setCalendarOrder(value) }
 
+    fun setCalendarVisibility(slot: Int, enabled: Boolean) {
+        if (!writable()) return
+        repository.setCalendarVisibility(slot, enabled)
+    }
+
     fun setCornerRadius(value: Float) { if (!writable()) return; repository.setCornerRadius(value) }
 
     fun setRailSide(value: String) { if (!writable()) return; repository.setRailSide(value) }
