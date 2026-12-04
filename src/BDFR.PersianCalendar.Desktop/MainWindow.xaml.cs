@@ -1057,8 +1057,8 @@ public sealed partial class MainWindow : Window
         {
             var order = GetCalendarOrderKeys().ToList();
             var primary = new ComboBox { Header = "تقویم اصلی", MinWidth = 250 };
-            foreach (var key in new[] { "persian", "hijri", "gregorian" })
-                primary.Items.Add(new ComboBoxItem { Content = CalendarDisplayName(key), Tag = key });
+            foreach (var calendarKey in new[] { "persian", "hijri", "gregorian" })
+                primary.Items.Add(new ComboBoxItem { Content = CalendarDisplayName(calendarKey), Tag = calendarKey });
             primary.SelectedIndex = Math.Max(0, Array.IndexOf(
                 new[] { "persian", "hijri", "gregorian" }, order[0]));
 
