@@ -303,6 +303,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Guard local wallpaper gallery grid layout
+        shell: pwsh
+        run: ./tools/tests/check-local-gallery-layout.ps1
+
       - name: Materialize optional seasonal carousel assets
         if: github.event_name == 'push'
         shell: pwsh
