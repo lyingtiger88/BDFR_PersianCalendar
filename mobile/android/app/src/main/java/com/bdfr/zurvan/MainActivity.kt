@@ -2819,7 +2819,7 @@ private fun SettingsScreen(
             if (settingsCategory == "home") {
                 Text("تنظیمات", style = MaterialTheme.typography.headlineSmall)
                 listOf(
-                    Triple("appearance", "رابط کاربری", "تم، رنگ، تصویر و چیدمان"),
+                    Triple("appearance", "نمایش و ظاهر", "تم، رنگ، ساعت، تصویر و چیدمان"),
                     Triple("calendar", "تقویم و مناسبت‌ها", "چیدمان تاریخ و به‌روزرسانی"),
                     Triple("alerts", "صدا، اعلان‌ها و اوقات شرعی", "اذان و اعلان‌های زمانی"),
                     Triple("language", "زبان و منطقه", "زبان برنامه"),
@@ -2899,6 +2899,11 @@ private fun SettingsScreen(
                 Text("و از همه دوستان مهربانی که با پیشنهادها، دلگرمی‌ها و همراهی‌شان کنار این پروژه بودند، به‌ویژه Zara عزیز، سپاسگزارم. سهم شما در این مسیر فراموش‌نشدنی است.")
                 Text("ساخته‌شده با عشق، برای لحظه‌هایی که ارزش به‌یادماندن دارند. 💛",
                     style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        if (settingsCategory == "appearance") item {
+            SettingsCard(title = "ساعت زروان") {
+                ZurvanClockAppearanceSettings()
             }
         }
         if (settingsCategory == "appearance") item {
