@@ -30,9 +30,10 @@ This is an **independent** implementation of a PLANKA-style Kanban workflow. No 
 
 - Separate private/team landing sections; multi-board Kanban, lists and cards
 - Editable title, description, labels, priority, ISO due date, checklist, comments, archive, card activity, attachment file actions, search and list order
+- Typed custom fields (`text`, `number`, `date`, `boolean`) with legacy string fields defaulting to `text`
 - Native Windows drag-and-drop to move cards between columns
 - Local JSON persistence under the user's LocalApplicationData/Zurvan folder, with last-good .bak recovery
-- Portable ZIP backup/restore with manifest + all private attachment bytes, strict path/size/count/reference validation, staging before import, and confirmation before replacing the current board
+- Portable ZIP backup/restore with manifest + all private attachment bytes, strict path/size/count/reference validation, bounded decompression, staging before import, and confirmation before replacing the current board
 - Team area is a placeholder until the team-model specifications are finalized
 
 ## Verification gates (NOT YET COMPLETED)
@@ -56,7 +57,8 @@ The source changes use `[no-build]`; GitHub Actions compilers and app packaging 
 - Cross-platform private-board synchronization is not implemented. Android and Windows use separate local stores.
 - The team collaboration model, and the second/third model choices, await user specification.
 - PLANKA-exclusive Pro features, multi-user real-time collaboration, stopwatch/time tracking, rich Markdown rendering and enterprise integration are not part of this pass.
-- Windows portable ZIP backup/restore is now implemented in source; compile and round-trip tests are still pending.
+- Windows portable ZIP backup/restore is implemented in source; build/package evidence exists for the preceding revision, but round-trip tests against empty, one-file, multi-file, corrupt and adversarial archives remain pending.
+- Typed custom-field metadata and editor validation are implemented in source for Android and Windows; UI/device verification remains pending.
 
 ## Safety
 
