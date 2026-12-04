@@ -638,7 +638,7 @@ public sealed partial class MainWindow
         var bytes =
             qr.GetGraphic(8);
 
-        var stream =
+        using var stream =
             new InMemoryRandomAccessStream();
 
         using (
@@ -647,6 +647,10 @@ public sealed partial class MainWindow
         {
             writer.WriteBytes(bytes);
             await writer.StoreAsync();
+            await writer.FlushAsync();
+            // DataWriter owns its output stream unless detached. Keep it
+            // open until BitmapImage.SetSourceAsync has consumed the PNG.
+            writer.DetachStream();
         }
 
         stream.Seek(0);
