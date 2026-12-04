@@ -58,11 +58,30 @@ private enum ZurvanOccasions {
 }
 
 struct ZurvanCalendarView: View {
+    @AppStorage("zurvan.calendar.primary") private var calendarPrimary = "persian"
+    @AppStorage("zurvan.calendar.secondary.visible") private var showSecondaryCalendar = true
+    @AppStorage("zurvan.calendar.tertiary.visible") private var showTertiaryCalendar = true
     @State private var monthOffset = 0
     @State private var selectedDate: Date?
     private let persian = Calendar(identifier: .persian)
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
     private let weekdays = ["ش", "ی", "د", "س", "چ", "پ", "ج"]
+
+    // The monthly grid remains Persian-based so stored day/occasion keys stay stable.
+    // The chosen primary calendar controls the large date in each day tile.
+    private var displayCalendars: [Calendar.Identifier] {
+        let primary: Calendar.Identifier = switch calendarPrimary {
+        case "gregorian": .gregorian
+        case "hijri": .islamicCivil
+        default: .persian
+        }
+        return [primary] + [Calendar.Identifier.persian, .islamicCivil, .gregorian]
+            .filter { $0 != primary }
+    }
+
+    private func dayNumber(_ date: Date, calendar: Calendar.Identifier) -> String {
+        String(Calendar(identifier: calendar).component(.day, from: date))
+    }
 
     private var monthStart: Date {
         let today = persian.date(from: persian.dateComponents([.year, .month], from: Date())) ?? Date()
@@ -94,6 +113,17 @@ struct ZurvanCalendarView: View {
                     Spacer()
                     Button { monthOffset += 1 } label: { Image(systemName: "chevron.left") }
                 }
+                Menu {
+                    Picker("تقویم اصلی", selection: $calendarPrimary) {
+                        Text("شمسی").tag("persian")
+                        Text("قمری").tag("hijri")
+                        Text("میلادی").tag("gregorian")
+                    }
+                    Toggle("نمایش تقویم دوم", isOn: $showSecondaryCalendar)
+                    Toggle("نمایش تقویم سوم", isOn: $showTertiaryCalendar)
+                } label: {
+                    Label("نمایش تاریخ‌ها", systemImage: "slider.horizontal.3")
+                }
                 HStack {
                     ForEach(weekdays, id: \.self) { name in
                         Text(name).frame(maxWidth:.infinity).foregroundColor(name == "ج" ? Color.red : Color.primary)
@@ -110,13 +140,17 @@ struct ZurvanCalendarView: View {
                                 RoundedRectangle(cornerRadius: 10)
                                     .fill(persian.isDateInToday(date) ? Color.blue.opacity(0.25) : Color.secondary.opacity(0.09))
                                 VStack(spacing: 2) {
-                                    Text(String(persian.component(.day, from:date)))
+                                    Text(dayNumber(date, calendar: displayCalendars[0]))
                                         .font(.headline)
                                         .foregroundColor(holiday ? Color.red : Color.primary)
-                                    Text(String(Calendar(identifier:.islamicCivil).component(.day, from:date)))
-                                        .font(.caption2)
-                                    Text(String(Calendar(identifier:.gregorian).component(.day, from:date)))
-                                        .font(.caption2)
+                                    if showSecondaryCalendar {
+                                        Text(dayNumber(date, calendar: displayCalendars[1]))
+                                            .font(.caption2)
+                                    }
+                                    if showTertiaryCalendar {
+                                        Text(dayNumber(date, calendar: displayCalendars[2]))
+                                            .font(.caption2)
+                                    }
                                 }
                                 .frame(maxWidth:.infinity,maxHeight:.infinity)
                                 if mourning {
