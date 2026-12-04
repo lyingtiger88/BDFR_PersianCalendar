@@ -650,4 +650,41 @@ using (var qrKey = new CompanionEphemeralKey())
     }
 }
 
+// Occasion origin must be read from explicit source-calendar metadata, not inferred from its Persian storage date.
+if (OccasionCalendarOrigin.Resolve("آغاز نوروز · تعطیل رسمی") != CalendarSystemKind.Persian ||
+    OccasionCalendarOrigin.Resolve("عید سعید فطر · تعطیل رسمی") != CalendarSystemKind.Hijri ||
+    OccasionCalendarOrigin.Resolve("روز جمهوری اسلامی ایران") != CalendarSystemKind.Persian ||
+    OccasionCalendarOrigin.Resolve("عنوان ناشناخته") is not null)
+{
+    throw new Exception("Occasion source-calendar origin resolution failed.");
+}
+
+// Companion merge policy must preserve same-revision concurrent edits as conflict copies.
+var concurrentLocal = localEnvelope with
+{
+    Revision = 9,
+    ModifiedAtUtc = DateTimeOffset.Parse("2026-12-04T10:00:00Z"),
+    ContentHash = "local-content",
+    OriginDeviceId = "device-local"
+};
+var concurrentIncoming = concurrentLocal with
+{
+    EnvelopeId = "env-concurrent",
+    ContentHash = "incoming-content",
+    OriginDeviceId = "device-remote"
+};
+if (SyncMergePolicy.Decide(concurrentLocal, concurrentIncoming) !=
+    SyncConflictResolution.CreateConflictCopy)
+    throw new Exception("Companion concurrent-edit conflict preservation failed.");
+
+var incomingDelete = concurrentIncoming with { Mutation = SyncMutationKind.Delete };
+if (SyncMergePolicy.Decide(concurrentLocal, incomingDelete) !=
+    SyncConflictResolution.CreateConflictCopy)
+    throw new Exception("Companion equal-revision conflict policy must preserve divergent delete/edit.");
+
+if (SyncMergePolicy.Decide(concurrentLocal, concurrentLocal with
+    { EnvelopeId = "env-same", ContentHash = "local-content" }) !=
+    SyncConflictResolution.KeepLocal)
+    throw new Exception("Companion identical-content idempotency failed.");
+
 Console.WriteLine("BDFR Persian Calendar smoke checks passed.");
