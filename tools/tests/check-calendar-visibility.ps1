@@ -47,4 +47,20 @@ foreach ($s in @(
 )) {
     if (-not $mobile.Contains($s)) { throw "Mobile calendar rendering missing: $s" }
 }
-Write-Host 'Calendar visibility guard passed: Windows/Android primary always visible, secondary flags persisted.'
+$iosCalendar = Get-Content (Join-Path $base 'mobile/ios/ZurvanIOS/ZurvanCalendarView.swift') -Raw
+$iosSettings = Get-Content (Join-Path $base 'mobile/ios/ZurvanIOS/ContentView.swift') -Raw
+foreach ($s in @(
+    'zurvan.calendar.primary',
+    'zurvan.calendar.secondary.visible',
+    'zurvan.calendar.tertiary.visible',
+    'displayCalendars[0]',
+    'if showSecondaryCalendar',
+    'if showTertiaryCalendar'
+)) {
+    if (-not $iosCalendar.Contains($s)) { throw "iOS calendar rendering missing: $s" }
+}
+foreach ($s in @('zurvan.calendar.primary', 'Toggle("نمایش تقویم دوم"', 'Toggle("نمایش تقویم سوم"')) {
+    if (-not $iosSettings.Contains($s)) { throw "iOS settings missing: $s" }
+}
+Write-Host 'Calendar visibility guard passed: Windows, Android and iOS default-on secondary calendars.'
+
