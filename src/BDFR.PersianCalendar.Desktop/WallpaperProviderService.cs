@@ -141,7 +141,8 @@ public sealed class WallpaperProviderService
         if (extension is not (".jpg" or ".jpeg" or ".png" or ".webp"))
             throw new InvalidOperationException("قالب تصویر پشتیبانی نمی‌شود.");
 
-        var category = SanitizeCategory(item.Tags.FirstOrDefault() ?? item.Category);
+        // Wallhaven's category is authoritative; the first image tag is NOT a category.
+        var category = NormalizeSiteCategory(item.Category);
         var folder = Path.Combine(GalleryRoot, category);
         Directory.CreateDirectory(folder);
         var target = Path.Combine(folder, item.Id + extension);
@@ -192,27 +193,56 @@ public sealed class WallpaperProviderService
         }
     }
 
-    public IReadOnlyList<string> GetGalleryCategories()
-    {
-        if (!Directory.Exists(GalleryRoot)) return [];
-        return Directory.EnumerateDirectories(GalleryRoot)
-            .Select(path => Path.GetFileName(path))
-            .OfType<string>()
-            .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-    }
+    // These are Wallhaven's actual source categories. Keep them stable even
+    // when no local image has been downloaded into a category yet.
+    public IReadOnlyList<string> GetGalleryCategories() => ["general", "anime", "people"];
 
     public IReadOnlyList<string> GetGalleryFiles(string? category = null)
     {
         if (!Directory.Exists(GalleryRoot)) return [];
-        var root = string.IsNullOrWhiteSpace(category)
-            ? GalleryRoot
-            : Path.Combine(GalleryRoot, SanitizeCategory(category));
-        if (!Directory.Exists(root)) return [];
-        return Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories)
-            .Where(x => Path.GetExtension(x).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp")
-            .OrderByDescending(File.GetLastWriteTimeUtc)
-            .ToArray();
+        // Scan both new source-category folders and older tag-named folders.
+        // Never delete or silently hide the user's existing downloads.
+        var files = Directory.EnumerateFiles(GalleryRoot, "*.*", SearchOption.AllDirectories)
+            .Where(x => Path.GetExtension(x).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp");
+        var requested = category?.Trim().ToLowerInvariant();
+        if (requested is "general" or "anime" or "people")
+            files = files.Where(path => GetStoredSiteCategory(path) == requested);
+        else if (requested == "legacy")
+            files = files.Where(path => GetStoredSiteCategory(path) == "legacy");
+        return files.OrderByDescending(File.GetLastWriteTimeUtc).ToArray();
+    }
+
+    private static string NormalizeSiteCategory(string? category)
+        => category?.Trim().ToLowerInvariant() switch
+        {
+            "general" => "general",
+            "anime" => "anime",
+            "people" => "people",
+            _ => "general"
+        };
+
+    private static string GetStoredSiteCategory(string imagePath)
+    {
+        // New and existing Wallhaven downloads include Category in the sidecar.
+        // Read this first, rather than guessing from an unrelated tag-folder name.
+        var metadataPath = Path.ChangeExtension(imagePath, ".json");
+        if (File.Exists(metadataPath))
+        {
+            try
+            {
+                using var json = JsonDocument.Parse(File.ReadAllText(metadataPath));
+                var category = ReadString(json.RootElement, "Category").Trim().ToLowerInvariant();
+                if (category is "general" or "anime" or "people")
+                    return category;
+            }
+            catch
+            {
+                // Damaged metadata must not prevent opening the gallery.
+            }
+        }
+
+        var parent = Path.GetFileName(Path.GetDirectoryName(imagePath))?.ToLowerInvariant();
+        return parent is "general" or "anime" or "people" ? parent : "legacy";
     }
 
     private static string SanitizeCategory(string? value)
