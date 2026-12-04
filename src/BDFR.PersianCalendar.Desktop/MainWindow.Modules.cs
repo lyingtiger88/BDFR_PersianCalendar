@@ -442,6 +442,13 @@ public sealed partial class MainWindow
         var previewGeneration = 0;
         var galleryLoading = false;
         var galleryActive = true;
+        string? newestGalleryPath = null;
+        var suppressGallerySelection = false;
+        root.Loaded += async (_, _) =>
+        {
+            galleryActive = true;
+            await LoadGalleryAsync();
+        };
         root.Unloaded += (_, _) =>
         {
             galleryActive = false;
@@ -452,14 +459,68 @@ public sealed partial class MainWindow
         var currentQuery = "";
         var currentCategory = "general";
 
-        async Task DownloadItemAsync(WallpaperItem item, bool apply, Button button)
+        async Task DownloadItemAsync(WallpaperItem item, bool apply, Button button, Button otherButton)
         {
+            if (!button.IsEnabled || !otherButton.IsEnabled) return;
+            var originalContent = button.Content;
+            var originalPadding = button.Padding;
+            var originalAlignment = button.HorizontalContentAlignment;
+            var label = new TextBlock
+            {
+                Text = "در حال اتصال...", HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center, Foreground = ThemeService.Brush("#FF302B4B")
+            };
+            var bar = new ProgressBar
+            {
+                Minimum = 0, Maximum = 100, IsIndeterminate = true,
+                Height = 30, VerticalAlignment = VerticalAlignment.Stretch,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Foreground = ThemeService.Brush("#FF79D3AB"),
+                Background = ThemeService.Brush("#FFC9C2FF"),
+                FlowDirection = FlowDirection.LeftToRight
+            };
+            var progressContent = new Grid { MinHeight = 30 };
+            progressContent.Children.Add(bar);
+            progressContent.Children.Add(label);
+            button.Content = progressContent;
+            button.Padding = new Thickness(0);
+            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             button.IsEnabled = false;
+            otherButton.IsEnabled = false;
+            var receiving = true;
+            var saved = false;
             try
             {
-                // The original-resolution file is fetched only after an explicit
-                // Download or Download & Apply click.
-                var path = await _wallpaperService.DownloadAsync(item);
+                var progress = new Progress<(long Received, long? Total)>(value =>
+                {
+                    if (!receiving) return;
+                    if (value.Total is long total && total > 0)
+                    {
+                        bar.IsIndeterminate = false;
+                        bar.Value = Math.Clamp(100d * value.Received / total, 0, 99);
+                        label.Text = $"دانلود {bar.Value:0}%";
+                    }
+                    else
+                    {
+                        bar.IsIndeterminate = true;
+                        label.Text = $"دانلود {value.Received / 1048576d:0.0} MB";
+                    }
+                });
+                var path = await _wallpaperService.DownloadAsync(item, progress: progress);
+                receiving = false;
+                saved = true;
+                bar.IsIndeterminate = false;
+                bar.Value = 100;
+                label.Text = "ذخیره شد ✓";
+                // Refresh independently of applying the wallpaper, which may fail.
+                if (galleryActive)
+                {
+                    newestGalleryPath = path;
+                    suppressGallerySelection = true;
+                    try { galleryCategoryPicker.SelectedIndex = 0; }
+                    finally { suppressGallerySelection = false; }
+                    await LoadGalleryAsync();
+                }
                 if (apply)
                 {
                     _settings.CustomBackgroundPath = path;
@@ -471,18 +532,26 @@ public sealed partial class MainWindow
                     await ApplyBackgroundAsync();
                     StatusText.Text = $"کاغذدیواری دانلود و اعمال شد · {item.Width}×{item.Height}";
                 }
-                else
-                {
-                    StatusText.Text = $"تصویر در گالری ذخیره شد · {item.Width}×{item.Height}";
-                }
-                await LoadGalleryAsync();
+                else StatusText.Text = $"تصویر در گالری ذخیره شد · {item.Width}×{item.Height}";
             }
             catch (Exception ex)
             {
-                StatusText.Text = "دریافت تصویر انجام نشد: " + ex.Message;
+                receiving = false;
+                bar.IsIndeterminate = false;
+                label.Text = saved ? "ذخیره شد؛ اعمال ناموفق" : "دانلود ناموفق";
+                StatusText.Text = (saved ? "تصویر ذخیره شد؛ عملیات بعدی ناموفق بود: " : "دریافت تصویر انجام نشد: ") + ex.Message;
                 StartupDiagnostics.Log("Wallpaper download failed: " + ex);
             }
-            finally { button.IsEnabled = true; }
+            finally
+            {
+                receiving = false;
+                await Task.Delay(900);
+                button.Content = saved ? (apply ? "اعمال دوباره" : "دانلود شد ✓") : originalContent;
+                button.Padding = originalPadding;
+                button.HorizontalContentAlignment = originalAlignment;
+                button.IsEnabled = true;
+                otherButton.IsEnabled = true;
+            }
         }
 
         void AddWallpaperCard(WallpaperItem item, int index)
@@ -528,8 +597,8 @@ public sealed partial class MainWindow
                 action.MinHeight = 30;
                 action.Padding = new Thickness(6, 4, 6, 4);
             }
-            download.Click += async (_, _) => await DownloadItemAsync(item, false, download);
-            apply.Click += async (_, _) => await DownloadItemAsync(item, true, apply);
+            download.Click += async (_, _) => await DownloadItemAsync(item, false, download, apply);
+            apply.Click += async (_, _) => await DownloadItemAsync(item, true, apply, download);
             if (!string.IsNullOrWhiteSpace(item.Attribution))
                 cardBody.Children.Add(new TextBlock
                 {
@@ -719,7 +788,10 @@ public sealed partial class MainWindow
         root.Children.Add(Card("دانلود کاغذدیواری", "ابتدا ژانر را از فهرست بالا انتخاب کنید. در مرحله مرور فقط تصاویر بندانگشتی دریافت می‌شوند؛ فایل اصلی تنها پس از انتخاب «دانلود» یا «دانلود و اعمال» دریافت خواهد شد.", searchPanel));
 
         galleryRefresh.Click += async (_, _) => await LoadGalleryAsync();
-        galleryCategoryPicker.SelectionChanged += async (_, _) => await LoadGalleryAsync();
+        galleryCategoryPicker.SelectionChanged += async (_, _) =>
+        {
+            if (!suppressGallerySelection) await LoadGalleryAsync();
+        };
         galleryMore.Click += async (_, _) =>
         {
             if (!galleryLoading && galleryActive)
@@ -753,6 +825,8 @@ public sealed partial class MainWindow
                 var selectedCategory = (galleryCategoryPicker.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
                 var files = await Task.Run(() => _wallpaperService.GetGalleryFiles(selectedCategory));
                 if (!galleryActive || generation != galleryGeneration) return;
+                if (newestGalleryPath is string newest && files.Contains(newest, StringComparer.OrdinalIgnoreCase))
+                    files = files.OrderByDescending(x => string.Equals(x, newest, StringComparison.OrdinalIgnoreCase)).ToArray();
                 galleryFiles = files;
                 if (files.Count == 0)
                 {
@@ -871,7 +945,7 @@ public sealed partial class MainWindow
             Spacing = 8,
             Children = { galleryCategoryPicker, galleryLayout }
         }));
-        _ = LoadGalleryAsync();
+        // First load and reattachment are handled by root.Loaded.
 
         var openGallery = MakeButton("بازکردن پوشه گالری در ویندوز");
         openGallery.Click += (_, _) => OpenFolderInExplorer(_wallpaperService.GalleryRoot);
