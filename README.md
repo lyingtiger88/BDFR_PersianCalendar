@@ -2,6 +2,49 @@
 
 Zurvan (زروان) is a native, Persian-first calendar, planner, occasions and reminder application for Windows 11, created by BDFR.
 
+## نقشه راه زروان | Development roadmap
+
+> آخرین به‌روزرسانی: ۴ دسامبر ۲۰۲۶. تیک نشان‌دهنده پیاده‌سازی در سورس است، نه تأیید نهایی عملکرد. انتشار فقط پس از موفقیت بیلد و تست انجام می‌شود.
+
+### مراحل اصلی | Milestones
+
+- [x] پیاده‌سازی سیستم لایسنس و دوره آزمایشی دستگاه در سورس ویندوز، اندروید و Supabase.
+- [x] دسته‌بندی مناسبت‌های شمسی، قمری و میلادی در داده‌های سال ۱۴۰۵ و اتصال فیلترهای دو نسخه.
+- [ ] بازبینی نهایی سورس، کنترل امنیت و آزمون یکپارچگی سرور.
+- [ ] بیلد موفق ویندوز و اندروید، تست نصب و عملکرد نهایی.
+
+**پیشرفت مراحل اصلی: ۲ از ۴ در سطح پیاده‌سازی؛ تأیید انتشار هنوز انجام نشده است.**
+
+### قابلیت‌های پیاده‌سازی‌شده در سورس | Implemented in source
+
+- [x] تقویم سه‌گانه و تبدیل تاریخ، یادداشت، رویداد، وظیفه و یادآور.
+- [x] مناسبت‌های شخصی و یادآوری سالانه.
+- [x] اولویت‌بندی و جابه‌جایی تقویم‌ها و تنظیم نمایش تقویم‌های فرعی.
+- [x] فیلتر مستقل مناسبت‌های سه تقویم.
+- [x] پنج طرح ساعت آنالوگ و تنظیمات ظاهر.
+- [x] رنگ‌بندی ستون‌ها و کارت‌های کانبان.
+- [x] اصلاح مدیریت تصاویر زمینه ویندوز و نمایش پیشرفت دانلود.
+- [x] ثبت ساعت آزمایشی ۴۵ روزه دستگاه در سرور و محدود کردن تاریخ انقضای حساب.
+- [x] پیاده‌سازی پایه ارتباط Companion و ذخیره‌سازی رمزگذاری‌شده Zurvan Desk (سطح پشتیبانی هر پلتفرم متفاوت است).
+
+### موارد باقی‌مانده | Remaining
+
+- [ ] بررسی امنیت شناسه دستگاه، تغییر ساعت، نصب مجدد و تعویض حساب؛ کنترل حفظ اشتراک پولی و دسترسی ویژه.
+- [ ] تست عملی فیلتر مناسبت‌ها، اولویت تقویم‌ها، ساعت، کانبان، تصاویر زمینه و حالت فقط‌خواندنی.
+- [ ] تأیید موفقیت CI و دریافت بسته‌های Windows و Android.
+- [ ] تست نصب/ارتقا و حفظ اطلاعات کاربران.
+- [ ] تکمیل برابری قابلیت‌های iOS و دیگر موارد بلندمدت طبق [قرارداد قابلیت‌ها](platform/feature-parity.json)؛ خارج از بیلد فعلی ویندوز و اندروید.
+
+### وضعیت بیلد | CI
+
+- [x] Build #1486: Core موفق.
+- [x] رفع علت شکست مشترک کنترل تقویم در Build #1486 و تطبیق ۵۰ شرط کنترل.
+- [ ] Build #1487: Core موفق، Android ناموفق، Windows هنگام ثبت این گزارش در حال اجرا.
+- [ ] تأیید بیلد نهایی و تست اجرایی.
+
+[مشاهده وضعیت زنده بیلدها در GitHub Actions](https://github.com/lyingtiger88/BDFR_PersianCalendar/actions)
+
+
 ## Current development build
 
 The current `main` branch contains a working WinUI 3 foundation with:
@@ -85,13 +128,6 @@ dotnet run --project tools/BDFR.PersianCalendar.Smoke/BDFR.PersianCalendar.Smoke
 
 Every push to `main` runs GitHub Actions checks for the Core/Infrastructure and the Windows desktop application. The Windows job also publishes an x64 test build as the `Zurvan-win-x64` workflow artifact.
 
-## Development roadmap
-
-- **Windows 11 desktop — Active development / test-ready.** WinUI 3 is the current primary client.
-- **Android — Active scaffold.** Kotlin + Jetpack Compose shell, calendar/Companion navigation and mirrored Companion protocol models live under `mobile/android`.
-- **iOS — Active scaffold.** SwiftUI shell, calendar/Companion navigation and mirrored Companion protocol models live under `mobile/ios`.
-- Cross-device data compatibility and synchronization are future roadmap items; the current Windows SQLite database remains local-first.
-
 ## Cross-platform parity and Companion
 
 `platform/feature-parity.json` is the product parity contract. Every feature must explicitly track Windows, Android and iOS; the smoke suite fails if one platform is omitted.
@@ -145,7 +181,7 @@ The Core/Infrastructure projects do not depend on the WinUI shell. This allows B
 
 ## Status
 
-**Test-ready milestone.** Core calendar/planner requirements are implemented and CI publishes a self-contained Windows x64 test build. Installer polish and the final BDFR Lock host integration are release-engineering follow-ups, not blockers for local functional testing.
+**Development / validation milestone.** The latest Windows and Android changes are in source; final build and functional acceptance remain pending. See the roadmap above for the current checklist.
 
 
 > Startup stability quarantine: automatic notification registration, reminder polling, and automatic time.ir refresh are temporarily disabled at launch while a native Windows 10 termination is being isolated. Manual sync and local cached calendar data remain available.
