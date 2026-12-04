@@ -39,6 +39,31 @@ public sealed class WallpaperProviderService
         return client;
     }
 
+    public async Task<IReadOnlyDictionary<string, bool>> CheckSourceAccessAsync(
+        CancellationToken cancellationToken = default)
+    {
+        async Task<bool> CheckAsync(string name)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(6));
+            try
+            {
+                if (name != "wallhaven")
+                    return await WallpaperAlternateProviders.IsReachableAsync(name, timeout.Token);
+                using var response = await Client.GetAsync(
+                    "https://wallhaven.cc/api/v1/search?q=nature&page=1",
+                    HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+                return response.IsSuccessStatusCode;
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return false; }
+            catch (HttpRequestException) { return false; }
+        }
+        var names = new[] { "wallhaven", "openverse", "wikimedia" };
+        var results = await Task.WhenAll(names.Select(CheckAsync));
+        return names.Zip(results, (name, success) => new { name, success })
+            .ToDictionary(item => item.name, item => item.success);
+    }
+
     public async Task<WallpaperSearchResult> SearchPageAsync(
         string query,
         string category,
@@ -62,8 +87,10 @@ public sealed class WallpaperProviderService
             {
                 try
                 {
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(7));
                     var results = await SearchPageAsync(query, category, minimumWidth,
-                        minimumHeight, page, cancellationToken, candidate);
+                        minimumHeight, page, timeout.Token, candidate);
                     if (results.Items.Count > 0) return results;
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
