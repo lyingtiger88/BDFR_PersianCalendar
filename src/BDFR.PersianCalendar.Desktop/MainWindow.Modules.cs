@@ -524,6 +524,23 @@ public sealed partial class MainWindow
                     MaxLines = 2,
                     Foreground = ThemeService.Brush("#FF37435C")
                 });
+            if (WallpaperAlternateProviders.PublicHttps(item.PageUrl))
+            {
+                var sourcePage = MakeButton("صفحه و شرایط استفاده از تصویر");
+                sourcePage.HorizontalAlignment = HorizontalAlignment.Stretch;
+                sourcePage.Click += (_, _) =>
+                {
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo(item.PageUrl) { UseShellExecute = true });
+                    }
+                    catch (Exception ex)
+                    {
+                        StatusText.Text = "بازکردن صفحه تصویر ممکن نشد: " + ex.Message;
+                    }
+                };
+                cardBody.Children.Add(sourcePage);
+            }
             cardBody.Children.Add(download);
             cardBody.Children.Add(apply);
             var card = new Border
@@ -646,6 +663,13 @@ public sealed partial class MainWindow
         filters.Children.Add(sourcePicker);
         searchPanel.Children.Add(filters);
         searchPanel.Children.Add(sourceAvailability);
+        searchPanel.Children.Add(new TextBlock
+        {
+            Text = "دسته‌های General / Anime / People متعلق به Wallhaven هستند؛ در منابع دیگر از عبارت جست‌وجوی معادل استفاده می‌شود. شرایط مجوز هر تصویر را در صفحه منبع ببینید.",
+            FontSize = 11,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = ThemeService.Brush(_theme.SecondaryText)
+        });
         // Async availability probes never block rendering, and do not imply
         // that every user can access the same sites.
         sourceAvailability.Loaded += async (_, _) =>
