@@ -459,82 +459,45 @@ public sealed partial class MainWindow
         var currentQuery = "";
         var currentCategory = "general";
 
+        var downloadBusy = false;
         async Task DownloadItemAsync(WallpaperItem item, bool apply, Button button, Button otherButton)
         {
-            if (!galleryActive || !button.IsEnabled || !otherButton.IsEnabled) return;
-
-            var originalContent = button.Content;
-            var originalPadding = button.Padding;
-            var originalAlignment = button.HorizontalContentAlignment;
-            TextBlock? label = null;
-            ProgressBar? bar = null;
-            var receiving = true;
+            if (!galleryActive || downloadBusy) return;
+            downloadBusy = true;
             var saved = false;
-            var uiPrepared = false;
-
+            var receiving = true;
             try
             {
-                label = new TextBlock
-                {
-                    Text = "در حال اتصال...", HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center, Foreground = ThemeService.Brush("#FF302B4B")
-                };
-                bar = new ProgressBar
-                {
-                    Minimum = 0, Maximum = 100, IsIndeterminate = true,
-                    Height = 30, VerticalAlignment = VerticalAlignment.Stretch,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    Foreground = ThemeService.Brush("#FF79D3AB"),
-                    Background = ThemeService.Brush("#FFC9C2FF"),
-                    FlowDirection = FlowDirection.LeftToRight
-                };
-                var progressContent = new Grid { MinHeight = 30 };
-                progressContent.Children.Add(bar);
-                progressContent.Children.Add(label);
-                button.Content = progressContent;
-                button.Padding = new Thickness(0);
-                button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                CrashDiagnostics.Record("WALLPAPER_DOWNLOAD_BEGIN", $"provider={item.Provider} apply={apply}");
                 button.IsEnabled = false;
                 otherButton.IsEnabled = false;
-                uiPrepared = true;
-
+                button.Content = "در حال اتصال...";
+                // Keep the existing button template. Inserting a live animated
+                // ProgressBar into its content during Click can trigger native
+                // XAML layout failures outside managed exception handlers.
                 var progress = new Progress<(long Received, long? Total)>(value =>
                 {
-                    if (!receiving || !galleryActive || bar is null || label is null) return;
+                    if (!receiving || !galleryActive || !button.IsLoaded) return;
                     try
                     {
-                        if (value.Total is long total && total > 0)
-                        {
-                            bar.IsIndeterminate = false;
-                            bar.Value = Math.Clamp(100d * value.Received / total, 0, 99);
-                            label.Text = $"دانلود {bar.Value:0}%";
-                        }
-                        else
-                        {
-                            bar.IsIndeterminate = true;
-                            label.Text = $"دانلود {value.Received / 1048576d:0.0} MB";
-                        }
+                        button.Content = value.Total is long total && total > 0
+                            ? $"دانلود {Math.Clamp(100d * value.Received / total, 0, 99):0}%"
+                            : $"دانلود {value.Received / 1048576d:0.0} MB";
                     }
-                    catch (Exception ex) { StartupDiagnostics.Log("Wallpaper progress UI update failed: " + ex); }
+                    catch (Exception ex) { StartupDiagnostics.Log("Wallpaper progress text failed: " + ex); }
                 });
-
                 var path = await _wallpaperService.DownloadAsync(item, progress: progress);
                 receiving = false;
                 saved = true;
-
-                if (galleryActive)
-                {
-                    if (bar is not null) { bar.IsIndeterminate = false; bar.Value = 100; }
-                    if (label is not null) label.Text = "ذخیره شد ✓";
-                    newestGalleryPath = path;
-                    suppressGallerySelection = true;
-                    try { galleryCategoryPicker.SelectedIndex = 0; }
-                    finally { suppressGallerySelection = false; }
-                    await LoadGalleryAsync();
-                }
-
+                CrashDiagnostics.Record("WALLPAPER_DOWNLOAD_SAVED", "validated file saved");
+                if (!galleryActive) return;
+                newestGalleryPath = path;
+                // Do not tear down and recreate the gallery from a download
+                // click continuation. Refresh is an independent user action.
+                gallerySummary.Text = "تصویر ذخیره شد؛ برای نمایش، گالری را تازه‌سازی کنید.";
                 if (apply)
                 {
+                    CrashDiagnostics.Record("WALLPAPER_DOWNLOAD_APPLY_BEGIN", "manual background");
                     _settings.CustomBackgroundPath = path;
                     _settings.BackgroundMode = "custom";
                     _settings.WallpaperMode = "manual";
@@ -542,41 +505,36 @@ public sealed partial class MainWindow
                     _settings.UseSeasonalBackground = false;
                     _settingsService.Save(_settings);
                     await ApplyBackgroundAsync();
-                    if (galleryActive) StatusText.Text = $"کاغذدیواری دانلود و اعمال شد · {item.Width}×{item.Height}";
+                    CrashDiagnostics.Record("WALLPAPER_DOWNLOAD_APPLY_END", "manual background");
                 }
-                else if (galleryActive)
-                    StatusText.Text = $"تصویر در گالری ذخیره شد · {item.Width}×{item.Height}";
+                if (galleryActive) StatusText.Text = apply ? "تصویر دانلود و اعمال شد." : "تصویر در گالری ذخیره شد.";
             }
             catch (Exception ex)
             {
                 receiving = false;
                 StartupDiagnostics.Log("Wallpaper download failed: " + ex);
+                CrashDiagnostics.Record("WALLPAPER_DOWNLOAD_FAILED", $"saved={saved} hr=0x{ex.HResult:X8}");
                 if (galleryActive)
                 {
-                    try
-                    {
-                        if (bar is not null) bar.IsIndeterminate = false;
-                        if (label is not null) label.Text = saved ? "ذخیره شد؛ اعمال ناموفق" : "دانلود ناموفق";
-                        StatusText.Text = (saved ? "تصویر ذخیره شد؛ عملیات بعدی ناموفق بود: " : "دریافت تصویر انجام نشد: ") + ex.Message;
-                    }
+                    try { StatusText.Text = (saved ? "تصویر ذخیره شد؛ عملیات بعدی ناموفق بود: " : "دریافت تصویر انجام نشد: ") + ex.Message; }
                     catch (Exception uiEx) { StartupDiagnostics.Log("Wallpaper error UI update failed: " + uiEx); }
                 }
             }
             finally
             {
                 receiving = false;
-                if (uiPrepared && galleryActive)
+                downloadBusy = false;
+                if (galleryActive && button.IsLoaded)
                 {
                     try
                     {
-                        button.Content = saved ? (apply ? "اعمال دوباره" : "دانلود شد ✓") : originalContent;
-                        button.Padding = originalPadding;
-                        button.HorizontalContentAlignment = originalAlignment;
+                        button.Content = saved ? (apply ? "اعمال دوباره" : "دانلود شد ✓") : (apply ? "دانلود و اعمال" : "دانلود");
                         button.IsEnabled = true;
                         otherButton.IsEnabled = true;
                     }
                     catch (Exception uiEx) { StartupDiagnostics.Log("Wallpaper button restore failed: " + uiEx); }
                 }
+                CrashDiagnostics.Record("WALLPAPER_DOWNLOAD_END", $"saved={saved}");
             }
         }
 
