@@ -559,6 +559,26 @@ jobs:
           (Get-FileHash artifacts/Zurvan-Setup-x64.exe -Algorithm SHA256).Hash | Out-File artifacts/Zurvan-Setup-x64.exe.sha256 -Encoding ascii
           Remove-Item $pfxPath -Force
           Write-Host "Zurvan Windows binaries and installer signed with persistent BDFR identity."
+      - name: Generate Windows mini update against previous published build
+        if: github.event_name == 'push'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./tools/build/New-ZurvanMiniUpdate.ps1 -PublishDirectory artifacts/Zurvan-win-x64 -OutputDirectory artifacts -Repository "${{ github.repository }}" -BuildNumber ${{ github.run_number }}
+
+      - name: Upload Windows mini update artifact
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zurvan-MiniUpdate-win-x64
+          path: |
+            artifacts/Zurvan-MiniUpdate-*-win-x64.zip
+            artifacts/Zurvan-MiniUpdate-*-win-x64.zip.sha256
+            artifacts/Zurvan-win-x64-manifest.json
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload portable test artifact
         uses: actions/upload-artifact@v4
         with:
@@ -591,13 +611,17 @@ jobs:
           $tag = "test-${{ github.run_number }}"
           $title = "Zurvan Test Build #${{ github.run_number }}"
           $releaseTarget = (git rev-parse HEAD).Trim()
-          $notes = "Automated Zurvan Windows x64 test build from main. Commit: $releaseTarget. Includes portable ZIP, installer EXE and SHA256 checksums."
+          $notes = "Automated Zurvan Windows x64 test build from main. Commit: $releaseTarget. Includes portable ZIP, installer EXE, incremental Windows update when a baseline exists, and SHA256 checksums."
 
-          gh release create $tag `
-            artifacts/Zurvan-win-x64.zip `
-            artifacts/Zurvan-win-x64.zip.sha256 `
-            artifacts/Zurvan-Setup-x64.exe `
-            artifacts/Zurvan-Setup-x64.exe.sha256 `
+          $miniAssets = @(Get-ChildItem artifacts/Zurvan-MiniUpdate-*-win-x64.zip* -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
+          $releaseAssets = @(
+            "artifacts/Zurvan-win-x64.zip",
+            "artifacts/Zurvan-win-x64.zip.sha256",
+            "artifacts/Zurvan-Setup-x64.exe",
+            "artifacts/Zurvan-Setup-x64.exe.sha256",
+            "artifacts/Zurvan-win-x64-manifest.json"
+          ) + $miniAssets
+          gh release create $tag @releaseAssets `
             --repo "${{ github.repository }}" `
             --target $releaseTarget `
             --title $title `
