@@ -121,9 +121,9 @@ public sealed partial class MainWindow
             // The selected-date sidebar belongs to Calendar only. Non-calendar
             // modules should occupy the full workspace, including the area
             // formerly reserved for the selected day.
-            if (_physicalLeftSidebarColumn is not null)
-                _physicalLeftSidebarColumn.Width = new GridLength(
-                    isCalendar ? Math.Clamp(_settings.LeftSidebarWidth, 220, 560) : 0);
+            // Respect the current window size after switching modules;
+            // otherwise this fixed sidebar width overrides compact mode.
+            ApplyWorkspaceLayoutSettingsLive();
             StartupDiagnostics.Log($"Desktop module opened: '{module}' (calendar={isCalendar}).");
             ReportExploreAchievement(module);
         }
