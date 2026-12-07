@@ -16,7 +16,16 @@ foreach ($required in @(
     'VerticalScrollBarVisibility = ScrollBarVisibility.Auto',
     'Grid.SetRowSpan(calendarViewport, 2);',
     '_compactCalendarDetailsButton = MakeButton("جزئیات روز");',
-    '_compactCalendarBackButton = MakeButton("بازگشت به تقویم");'
+    '_compactCalendarBackButton = MakeButton("بازگشت به تقویم");',
+    'calendarViewport.SizeChanged += (_, _) => ApplyResponsiveCalendarSizing();',
+    'private void ApplyResponsiveCalendarSizing()',
+    'var viewportWidth = _calendarViewport.ActualWidth;',
+    'var viewportHeight = _calendarViewport.ActualHeight;',
+    'var cardWidth = width / 7.0;',
+    'var rowHeight = Math.Max(52, (viewportHeight - 47) / 6.0);',
+    'button.Width = Math.Max(48, cardWidth - 3);',
+    'button.Height = dayHeight;',
+    'ApplyResponsiveCalendarSizing();'
 )) {
     if (-not $main.Contains($required)) {
         throw "Calendar responsive layout invariant missing: $required"
@@ -26,7 +35,10 @@ foreach ($required in @(
     '_workspaceLayoutGrid.ActualWidth < 1050',
     'Grid.SetColumn(_desktopSelectedDayPanel, compactCalendar ? 2 : 1);',
     'isCalendar && (!compactCalendar || _compactCalendarDetailsOpen)',
-    'isCalendar && (!compactCalendar || !_compactCalendarDetailsOpen)'
+    'isCalendar && (!compactCalendar || !_compactCalendarDetailsOpen)',
+    'windowWidth < 850 ? 150.0',
+    'windowWidth < 1100 ? 190.0',
+    '_navigationClockViewbox.Width = clockSize;'
 )) {
     if (-not $nav.Contains($required)) {
         throw "Compact adaptive workspace invariant missing: $required"
