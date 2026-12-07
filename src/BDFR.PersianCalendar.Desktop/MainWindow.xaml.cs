@@ -58,6 +58,9 @@ public sealed partial class MainWindow : Window
     private Border? _desktopCalendarPage;
     private Border? _desktopModulePage;
     private Border? _desktopSelectedDayPanel;
+    private Button? _compactCalendarDetailsButton;
+    private Button? _compactCalendarBackButton;
+    private bool _compactCalendarDetailsOpen;
     private string _activeDesktopModule = "تقویم";
     private ColumnDefinition? _navigationRailLeftColumn;
     private ColumnDefinition? _physicalLeftSidebarColumn;
@@ -834,6 +837,9 @@ public sealed partial class MainWindow : Window
         root.Children.Add(_navigationRailSurface);
 
         ApplyWorkspaceLayoutSettingsLive();
+        // Re-evaluate the calendar layout when the usable window width changes,
+        // including DPI scaling and live window resize.
+        root.SizeChanged += (_, _) => ApplyWorkspaceLayoutSettingsLive();
 
         outer.Children.Add(root);
 
@@ -1073,8 +1079,27 @@ public sealed partial class MainWindow : Window
         };
         calendarTools.Children.Add(calendarVisibility);
 
-        Grid.SetRow(calendarTools, 1);
-        panel.Children.Add(calendarTools);
+        _compactCalendarDetailsButton = MakeButton("جزئیات روز");
+        _compactCalendarDetailsButton.MinWidth = 110;
+        _compactCalendarDetailsButton.Visibility = Visibility.Collapsed;
+        _compactCalendarDetailsButton.Click += (_, _) =>
+        {
+            _compactCalendarDetailsOpen = true;
+            ApplyWorkspaceLayoutSettingsLive();
+        };
+        calendarTools.Children.Add(_compactCalendarDetailsButton);
+
+        // A narrow window must not cut off the calendar actions.
+        var toolsViewport = new ScrollViewer
+        {
+            Content = calendarTools,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollMode = ScrollMode.Enabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollMode = ScrollMode.Disabled
+        };
+        Grid.SetRow(toolsViewport, 1);
+        panel.Children.Add(toolsViewport);
 
         var weekdays = new Grid { Margin = new Thickness(0, 10, 0, 10) };
         for (var i = 0; i < 7; i++)
@@ -1112,11 +1137,27 @@ public sealed partial class MainWindow : Window
             weekdays.Children.Add(label);
         }
 
-        Grid.SetRow(weekdays, 2);
-        panel.Children.Add(weekdays);
-
-        Grid.SetRow(CalendarGrid, 3);
-        panel.Children.Add(CalendarGrid);
+        // Keep weekday headings and the seven-column month grid in the SAME
+        // horizontal viewport, so their columns cannot drift out of alignment.
+        // On short displays, vertical scrolling keeps every week reachable.
+        var calendarBody = new Grid { MinWidth = 630 };
+        calendarBody.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        calendarBody.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(weekdays, 0);
+        calendarBody.Children.Add(weekdays);
+        Grid.SetRow(CalendarGrid, 1);
+        calendarBody.Children.Add(CalendarGrid);
+        var calendarViewport = new ScrollViewer
+        {
+            Content = calendarBody,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollMode = ScrollMode.Enabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollMode = ScrollMode.Enabled
+        };
+        Grid.SetRow(calendarViewport, 2);
+        Grid.SetRowSpan(calendarViewport, 2);
+        panel.Children.Add(calendarViewport);
 
         return panel;
     }
@@ -1128,6 +1169,15 @@ public sealed partial class MainWindow : Window
             Spacing = 10,
             Padding = new Thickness(20)
         };
+
+        _compactCalendarBackButton = MakeButton("بازگشت به تقویم");
+        _compactCalendarBackButton.Visibility = Visibility.Collapsed;
+        _compactCalendarBackButton.Click += (_, _) =>
+        {
+            _compactCalendarDetailsOpen = false;
+            ApplyWorkspaceLayoutSettingsLive();
+        };
+        stack.Children.Add(_compactCalendarBackButton);
 
         SelectedDateTitle.FontSize = 24;
         SelectedDateTitle.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
