@@ -9,6 +9,7 @@ public sealed partial class MainWindow
     private readonly List<(Button Button, string Icon, string Label)> _navigationEntries = new();
     private bool _navigationExpanded = true;
     private const double ZurvanDesignNavigationWidth = 290;
+    private Viewbox? _navigationClockViewbox;
 
     private Border BuildNavigationRail()
     {
@@ -37,6 +38,7 @@ public sealed partial class MainWindow
             VerticalAlignment = VerticalAlignment.Top,
             Child = BuildZurvanClockPanel()
         };
+        _navigationClockViewbox = clockInRail;
         Grid.SetRow(clockInRail, 0);
         shell.Children.Add(clockInRail);
 
@@ -281,7 +283,12 @@ public sealed partial class MainWindow
     {
         var leftWidth = Math.Clamp(_settings.LeftSidebarWidth, 220, 560);
         var rightWidth = Math.Clamp(_settings.RightSidebarWidth, 220, 560);
-        const double collapsedRailWidth = ZurvanDesignNavigationWidth;
+        // Use the effective WinUI viewport width (DIPs), not raw screen pixels.
+        // Narrow screens should prioritize seven visible calendar columns.
+        var windowWidth = _workspaceLayoutGrid?.ActualWidth ?? 0;
+        var collapsedRailWidth = windowWidth > 0 && windowWidth < 850 ? 150.0
+            : windowWidth > 0 && windowWidth < 1100 ? 190.0
+            : ZurvanDesignNavigationWidth;
         _settings.NavigationRailWidth = Math.Clamp(_settings.NavigationRailWidth, 150, 240);
         _settings.NavigationRailSide = IsNavigationRailOnLeft() ? "left" : "right";
 
@@ -324,6 +331,12 @@ public sealed partial class MainWindow
             Grid.SetColumn(_navigationRailSurface, IsNavigationRailOnLeft() ? 0 : 4);
             _navigationRailSurface.Width = collapsedRailWidth;
             _navigationRailSurface.HorizontalAlignment = HorizontalAlignment.Stretch;
+        }
+        if (_navigationClockViewbox is not null)
+        {
+            var clockSize = Math.Min(232, collapsedRailWidth - 28);
+            _navigationClockViewbox.Width = clockSize;
+            _navigationClockViewbox.Height = clockSize;
         }
         StartupDiagnostics.Log($"Workspace layout applied: left={leftWidth:0}; right={rightWidth:0}; rail={collapsedRailWidth:0}; railSide={_settings.NavigationRailSide}.");
     }
