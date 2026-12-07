@@ -285,8 +285,35 @@ public sealed partial class MainWindow
         _settings.NavigationRailWidth = Math.Clamp(_settings.NavigationRailWidth, 150, 240);
         _settings.NavigationRailSide = IsNavigationRailOnLeft() ? "left" : "right";
 
+        // At narrow effective widths (including high-DPI displays), the fixed
+        // details sidebar must not squeeze the seven-column calendar.
+        // Show either the calendar or the selected-day details in the center.
+        var compactCalendar = _workspaceLayoutGrid is not null
+            && _workspaceLayoutGrid.ActualWidth > 0
+            && _workspaceLayoutGrid.ActualWidth < 1050;
+        var isCalendar = _activeDesktopModule == "تقویم";
+        if (!compactCalendar || !isCalendar)
+            _compactCalendarDetailsOpen = false;
         if (_physicalLeftSidebarColumn is not null)
-            _physicalLeftSidebarColumn.Width = new GridLength(_activeDesktopModule == "تقویم" ? leftWidth : 0);
+            _physicalLeftSidebarColumn.Width = new GridLength(
+                isCalendar && !compactCalendar ? leftWidth : 0);
+        if (_desktopSelectedDayPanel is not null)
+        {
+            Grid.SetColumn(_desktopSelectedDayPanel, compactCalendar ? 2 : 1);
+            _desktopSelectedDayPanel.Visibility =
+                isCalendar && (!compactCalendar || _compactCalendarDetailsOpen)
+                    ? Visibility.Visible : Visibility.Collapsed;
+        }
+        if (_desktopCalendarPage is not null)
+            _desktopCalendarPage.Visibility =
+                isCalendar && (!compactCalendar || !_compactCalendarDetailsOpen)
+                    ? Visibility.Visible : Visibility.Collapsed;
+        if (_compactCalendarDetailsButton is not null)
+            _compactCalendarDetailsButton.Visibility =
+                compactCalendar && isCalendar ? Visibility.Visible : Visibility.Collapsed;
+        if (_compactCalendarBackButton is not null)
+            _compactCalendarBackButton.Visibility =
+                compactCalendar && isCalendar ? Visibility.Visible : Visibility.Collapsed;
         if (_physicalRightSidebarColumn is not null) _physicalRightSidebarColumn.Width = new GridLength(0);
         if (_navigationRailLeftColumn is not null)
             _navigationRailLeftColumn.Width = new GridLength(IsNavigationRailOnLeft() ? collapsedRailWidth : 0);
