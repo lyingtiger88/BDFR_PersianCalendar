@@ -1401,6 +1401,15 @@ public sealed partial class MainWindow
         contents.Children.Add(SettingsLabel("و از همه دوستان مهربانی که با پیشنهادها، دلگرمی‌ها و همراهی‌شان کنار این پروژه بودند، به‌ویژه Zara عزیز، سپاسگزارم. سهم شما در این مسیر فراموش‌نشدنی است.", 15));
         contents.Children.Add(SettingsLabel("ساخته‌شده با عشق، برای لحظه‌هایی که ارزش به‌یادماندن دارند. 💛", 15, true));
         contents.Children.Add(SettingsHint("نسخه: " + (asm.GetName().Version?.ToString() ?? "نامشخص")));
+        AddSettingsSeparator(contents);
+        contents.Children.Add(SettingsLabel("گزارش پیشرفت توسعه", 19, true));
+        contents.Children.Add(SettingsLabel("پیشرفت کلی: در حال ارزیابی", 16, true));
+        contents.Children.Add(SettingsHint("درصد قطعی پس از تعریف مراحل، وزن‌دهی و آزمون قابلیت‌ها اعلام می‌شود."));
+        contents.Children.Add(SettingsLabel("پیاده‌سازی‌شده: تقویم و تنظیمات، قاب‌های ساعت، بخش‌های گالری و زیرساخت به‌روزرسانی کوچک ویندوز.", 15));
+        contents.Children.Add(SettingsLabel("در حال بررسی: پایداری دریافت تصویر زمینه و بازیابی گالری در سناریوهای واقعی.", 15));
+        contents.Children.Add(SettingsLabel("باقی‌مانده: آزمون یکپارچه، بررسی نصب و به‌روزرسانی، رفع ایرادهای تأییدشده و آماده‌سازی انتشار پایدار.", 15));
+        contents.Children.Add(SettingsHint("آخرین بررسی گزارش: ۱۴۰۵/۰۹/۱۶ | وضعیت: نسخه توسعه / آزمایشی"));
+
         contents.Children.Add(SettingsHint("وب‌سایت رسمی کالیا سافت: https://kaliia.ir"));
         AddSettingsAction(contents, "وب‌سایت کالیا سافت",
             "مشاهده محصولات، ثبت حساب کاربری و دریافت پشتیبانی",
