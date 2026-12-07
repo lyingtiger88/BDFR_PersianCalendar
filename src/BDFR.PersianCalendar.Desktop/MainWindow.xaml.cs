@@ -80,6 +80,10 @@ public sealed partial class MainWindow : Window
     private readonly TextBlock MonthLeftDecoration = new();
     private readonly TextBlock MonthRightDecoration = new();
     private readonly Grid CalendarGrid = new();
+    private ScrollViewer? _calendarViewport;
+    private Grid? _calendarViewportBody;
+    private Grid? _calendarWeekdayGrid;
+    private bool _responsiveCalendarSizingBusy;
     private readonly List<Border> _weekdayHeaderBorders = new();
     private readonly List<TextBlock> _weekdayHeaderLabels = new();
     private readonly TextBlock SelectedDateTitle = new();
@@ -982,7 +986,7 @@ public sealed partial class MainWindow : Window
 
     private FrameworkElement BuildCalendarPanel()
     {
-        var panel = new Grid { Padding = new Thickness(24, 10, 24, 12) };
+        var panel = new Grid { Padding = new Thickness(12, 8, 12, 8) };
         panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -1123,9 +1127,9 @@ public sealed partial class MainWindow : Window
 
             var label = new Border
             {
-                Margin = new Thickness(4),
-                Padding = new Thickness(8, 5, 8, 5),
-                CornerRadius = new CornerRadius(12),
+                Margin = new Thickness(1),
+                Padding = new Thickness(2, 4, 2, 4),
+                CornerRadius = new CornerRadius(10),
                 Background = CreateWeekdayHeaderBrush(GetWeekdayColor(i)),
                 Child = text
             };
@@ -1140,7 +1144,9 @@ public sealed partial class MainWindow : Window
         // Keep weekday headings and the seven-column month grid in the SAME
         // horizontal viewport, so their columns cannot drift out of alignment.
         // On short displays, vertical scrolling keeps every week reachable.
-        var calendarBody = new Grid { MinWidth = 630 };
+        var calendarBody = new Grid();
+        _calendarViewportBody = calendarBody;
+        _calendarWeekdayGrid = weekdays;
         calendarBody.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         calendarBody.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Grid.SetRow(weekdays, 0);
@@ -1155,6 +1161,8 @@ public sealed partial class MainWindow : Window
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollMode = ScrollMode.Enabled
         };
+        _calendarViewport = calendarViewport;
+        calendarViewport.SizeChanged += (_, _) => ApplyResponsiveCalendarSizing();
         Grid.SetRow(calendarViewport, 2);
         Grid.SetRowSpan(calendarViewport, 2);
         panel.Children.Add(calendarViewport);
@@ -5728,9 +5736,9 @@ public sealed partial class MainWindow : Window
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 FlowDirection = FlowDirection.LeftToRight
             };
-            dateHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
+            dateHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) });
             dateHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            dateHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
+            dateHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) });
 
             Grid.SetColumn(primaryLabel, 1);
             dateHeader.Children.Add(primaryLabel);
@@ -5776,7 +5784,7 @@ public sealed partial class MainWindow : Window
             {
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Stretch,
-                MinHeight = 74
+                MinHeight = 0
             };
             cellLayer.Children.Add(content);
 
@@ -5798,9 +5806,10 @@ public sealed partial class MainWindow : Window
                 VerticalAlignment = VerticalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 VerticalContentAlignment = VerticalAlignment.Stretch,
-                Margin = new Thickness(5),
-                MinHeight = 94,
-                Padding = new Thickness(9),
+                Margin = new Thickness(1),
+                MinWidth = 0,
+                MinHeight = 0,
+                Padding = new Thickness(3),
                 Opacity = cell.IsCurrentMonth ? 1 : 0.48,
                 Background = CreateCalendarCellBrush(
                     cell.Date == _selected
@@ -5846,6 +5855,7 @@ public sealed partial class MainWindow : Window
         ApplyUserFont(CalendarGrid);
         ApplyCalendarOrderTypography();
         ApplyCornerRadiusLive(CalendarGrid);
+        ApplyResponsiveCalendarSizing();
 
         if (_postActivationInitializationStarted)
         {
@@ -5858,6 +5868,94 @@ public sealed partial class MainWindow : Window
             StartupDiagnostics.Log("BuildCalendar: async refresh deferred until post-activation.");
         }
         CrashDiagnostics.Record("CALENDAR_RENDER_END", "year=" + _year + " month=" + _month);
+    }
+
+    // WinUI reports ActualWidth/ActualHeight in effective pixels (DIPs), after
+    // display scaling. Recalculate on launch, resize and month navigation.
+    private void ApplyResponsiveCalendarSizing()
+    {
+        if (_responsiveCalendarSizingBusy || _calendarViewport is null ||
+            _calendarViewportBody is null || _calendarWeekdayGrid is null)
+            return;
+
+        var viewportWidth = _calendarViewport.ActualWidth;
+        var viewportHeight = _calendarViewport.ActualHeight;
+        if (viewportWidth < 1 || viewportHeight < 1 ||
+            CalendarGrid.ColumnDefinitions.Count != 7 ||
+            CalendarGrid.RowDefinitions.Count != 6)
+            return;
+
+        _responsiveCalendarSizingBusy = true;
+        try
+        {
+            // Reserve room for the vertical scrollbar and DPI rounding.
+            var width = Math.Max(392, viewportWidth - 18);
+            var cardWidth = width / 7.0;
+            var compact = cardWidth < 108;
+            var veryCompact = cardWidth < 78;
+            var rowHeight = Math.Max(52, (viewportHeight - 47) / 6.0);
+            var dayHeight = Math.Max(48, rowHeight - 2);
+
+            _calendarViewportBody.Width = width;
+            _calendarViewportBody.MinWidth = 0;
+            _calendarWeekdayGrid.Width = width;
+            CalendarGrid.Width = width;
+
+            for (var i = 0; i < 7; i++)
+            {
+                CalendarGrid.ColumnDefinitions[i].Width =
+                    new GridLength(1, GridUnitType.Star);
+                _calendarWeekdayGrid.ColumnDefinitions[i].Width =
+                    new GridLength(1, GridUnitType.Star);
+            }
+
+            for (var i = 0; i < 6; i++)
+                CalendarGrid.RowDefinitions[i].Height = new GridLength(rowHeight);
+
+            for (var i = 0; i < _weekdayHeaderLabels.Count; i++)
+            {
+                _weekdayHeaderLabels[i].FontSize = veryCompact ? 9 : compact ? 10 : 12;
+                _weekdayHeaderLabels[i].Text = veryCompact
+                    ? new[] { "ش", "ی", "د", "س", "چ", "پ", "ج" }[i]
+                    : new[] { "شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه",
+                              "چهارشنبه", "پنجشنبه", "جمعه" }[i];
+            }
+
+            foreach (var (date, button) in _calendarCellButtons)
+            {
+                button.Width = Math.Max(48, cardWidth - 3);
+                button.Height = dayHeight;
+                button.Padding = new Thickness(veryCompact ? 1 : compact ? 2 : 4);
+                button.Margin = new Thickness(1);
+                button.CornerRadius = new CornerRadius(compact ? 9 : 15);
+
+                if (_calendarPrimaryDayLabels.TryGetValue(date, out var primary))
+                    primary.FontSize = veryCompact ? 12 : compact ? 15 : 19;
+                if (_calendarGregorianDayLabels.TryGetValue(date, out var gregorian) &&
+                    gregorian != primary)
+                    gregorian.FontSize = veryCompact ? 8 : compact ? 9 : 10;
+                if (_calendarHijriDayLabels.TryGetValue(date, out var hijri) &&
+                    hijri != primary)
+                    hijri.FontSize = veryCompact ? 8 : compact ? 9 : 10;
+                if (_calendarDayNumberLabels.TryGetValue(date, out var persian) &&
+                    persian != primary)
+                    persian.FontSize = veryCompact ? 8 : compact ? 9 : 10;
+
+                if (_calendarOccasionPanels.TryGetValue(date, out var occasions))
+                {
+                    occasions.MaxHeight = Math.Max(0, dayHeight - 28);
+                    foreach (var label in occasions.Children.OfType<TextBlock>())
+                    {
+                        label.MaxLines = rowHeight < 75 ? 1 : 2;
+                        label.FontSize = veryCompact ? 8 : compact ? 9 : 10.5;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            _responsiveCalendarSizingBusy = false;
+        }
     }
 
     private bool IsCalendarOccasionVisible(Occasion occasion)
