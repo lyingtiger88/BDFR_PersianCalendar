@@ -201,6 +201,7 @@ jobs:
             exit 1
           fi
           gradle -p mobile/android :app:assembleDebug --stacktrace "-PZURVAN_LICENSE_PUBLIC_KEY_B64=${ZURVAN_PUBLIC_KEY_B64}"
+          gradle -p mobile/android :themeStudio:assembleDebug --stacktrace
           unzip -l mobile/android/app/build/outputs/apk/debug/app-debug.apk | grep -E 'resources.arsc|AndroidManifest.xml'
 
       - name: Validate Android APK installability
@@ -213,6 +214,25 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|native-code:)"
           sha256sum "$apk" | tee "mobile/android/app/build/outputs/apk/debug/app-debug.apk.sha256"
+
+      - name: Validate Android Theme Studio APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="mobile/android/themeStudio/build/outputs/apk/debug/themeStudio-debug.apk"
+          test -s "$apk"
+          unzip -t "$apk" | tail -n 1
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -E "^(package:|sdkVersion:|targetSdkVersion:)"
+
+      - name: Upload Android Theme Studio APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zurvan-ThemeStudio-Android-debug
+          path: mobile/android/themeStudio/build/outputs/apk/debug/themeStudio-debug.apk
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Remove temporary Android signing key
         if: always()
