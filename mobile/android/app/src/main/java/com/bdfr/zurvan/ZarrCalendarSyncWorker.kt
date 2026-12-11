@@ -36,6 +36,11 @@ class ZarrCalendarSyncWorker(
             return@withContext Result.success()
         }
 
+        if (!ZurvanTrialPolicy.canWrite(applicationContext)) {
+            saveStatus(preferences, "برای همگام‌سازی یادآورها، اشتراک فعال زروان لازم است.")
+            return@withContext Result.success()
+        }
+
         try {
             val from = LocalDate.now().minusDays(7)
             val to = LocalDate.now().plusDays(90)
