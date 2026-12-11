@@ -90,6 +90,7 @@ class MainActivity : ComponentActivity() {
                 .onSuccess { ZurvanBuiltInOccasions.reload(this@MainActivity) }
         }
         ZurvanPlanExpirySchedule.register(this)
+        ZarrCalendarSyncScheduler.ensureScheduled(this)
         if (
             Build.VERSION.SDK_INT >=
                 Build.VERSION_CODES.TIRAMISU &&
@@ -2826,6 +2827,7 @@ private fun SettingsScreen(
                     Triple("language", "زبان و منطقه", "زبان برنامه"),
                     Triple("security", "امنیت", "قفل برنامه و تنظیمات امنیتی"),
                     Triple("cloud", "حساب و همگام‌سازی", "ورود، مجوز حساب، XP، نشان‌ها و Zurvan Desk"),
+                    Triple("zarr", "اتصال به زر", "دریافت زمان‌بندی‌ها و اعلان مستقل از برنامه زر"),
                     Triple("accessibility", "دسترس‌پذیری و زروان گویا", "گفتار به متن و متن به گفتار فارسی"),
                     Triple("about", "درباره ما", "داستان زروان، توسعه‌دهنده و سپاسگزاری")
                 ).forEach { section ->
@@ -3391,6 +3393,10 @@ private fun SettingsScreen(
             SettingsCard(title = "ابزارهای صوتی دسترس‌پذیری") {
                 ZurvanVoiceAccessibility()
             }
+        }
+
+        if (settingsCategory == "zarr") item {
+            ZarrCalendarIntegrationSettings()
         }
 
         if (settingsCategory == "cloud") item {
