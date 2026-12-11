@@ -221,6 +221,24 @@ class AndroidLocalRepository(
         )
     }
 
+    /**
+     * Replace only reminders imported from Zarr. User-created reminders are
+     * preserved and the stable external IDs make periodic pulls idempotent.
+     */
+    fun replaceZarrReminders(imported: List<LocalReminder>) {
+        requireWriteAccess()
+        val local = _reminders.value.filterNot { it.id.startsWith("zarr_") }
+        val safeExternal = imported
+            .filter { it.id.startsWith("zarr_") }
+            .distinctBy { it.id }
+        saveReminders((local + safeExternal).takeLast(1000))
+    }
+
+    fun removeZarrReminders() {
+        requireWriteAccess()
+        saveReminders(_reminders.value.filterNot { it.id.startsWith("zarr_") })
+    }
+
     fun setCalendarOrder(
         order: List<CalendarPriority>
     ) {
