@@ -88,5 +88,6 @@ class ZurvanCloudSecureStore(context: Context) {
         const val DESK_SESSION_TOKEN = "desk_session_token"
         const val DESK_VAULT_ID = "desk_vault_id"
         const val DESK_ACCOUNT_IDENTIFIER = "desk_account_identifier"
+        const val ZARR_CALENDAR_TOKEN = "zarr_calendar_token"
     }
 }
