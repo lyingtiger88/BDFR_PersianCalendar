@@ -57,7 +57,6 @@ fun ZarrCalendarIntegrationSettings() {
     }
     val secureStore = remember(context) { ZurvanCloudSecureStore(context) }
     val repository = remember(context) { AndroidLocalRepository(context) }
-    val scope = rememberCoroutineScope()
 
     var baseUrl by remember {
         mutableStateOf(
@@ -86,7 +85,6 @@ fun ZarrCalendarIntegrationSettings() {
     }
     var message by remember { mutableStateOf("") }
     var showDisconnect by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
 
     LaunchedEffect(preferences) {
         while (isActive) {
@@ -154,9 +152,11 @@ fun ZarrCalendarIntegrationSettings() {
                 Button(
                     onClick = {
                         val normalizedUrl = baseUrl.trim().trimEnd('/')
-                        if (!normalizedUrl.startsWith("https://") &&
-                            !normalizedUrl.startsWith("http://")) {
-                            message = "نشانی سرور باید با https:// یا http:// شروع شود."
+                        val localEmulator = normalizedUrl.startsWith("http://10.0.2.2") ||
+                            normalizedUrl.startsWith("http://localhost") ||
+                            normalizedUrl.startsWith("http://127.0.0.1")
+                        if (!normalizedUrl.startsWith("https://") && !localEmulator) {
+                            message = "برای اتصال از گوشی به سرور زر، نشانی HTTPS لازم است. HTTP فقط برای localhost و شبیه‌ساز مجاز است."
                         } else if (token.isBlank() && !hasSavedToken) {
                             message = "کلید اتصال زر را وارد کنید."
                         } else {
@@ -184,7 +184,7 @@ fun ZarrCalendarIntegrationSettings() {
                             }
                         }
                     },
-                    enabled = !busy && baseUrl.isNotBlank()
+                    enabled = baseUrl.isNotBlank()
                 ) {
                     Icon(Icons.Outlined.Sync, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
@@ -195,7 +195,7 @@ fun ZarrCalendarIntegrationSettings() {
                         ZarrCalendarSyncScheduler.syncNow(context)
                         message = "درخواست همگام‌سازی در صف قرار گرفت."
                     },
-                    enabled = !busy && hasSavedToken && baseUrl.isNotBlank()
+                    enabled = hasSavedToken && baseUrl.isNotBlank()
                 ) {
                     Text("همگام‌سازی اکنون")
                 }
@@ -216,7 +216,7 @@ fun ZarrCalendarIntegrationSettings() {
             if (hasSavedToken) {
                 TextButton(
                     onClick = { showDisconnect = true },
-                    enabled = !busy
+                    enabled = true
                 ) {
                     Icon(Icons.Outlined.LinkOff, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
